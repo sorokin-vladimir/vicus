@@ -8,7 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 A human title for a release is written as an em-dash suffix on its heading,
 e.g. `## [0.2.0] - 2026-12-20 — The train window`.
 
-## [Unreleased] — The night city
+## [Unreleased]
+
+## [0.1.0] - 2026-12-07 — The night city
 
 ### Added
 
