@@ -222,12 +222,12 @@ func TestRunExitCodes(t *testing.T) {
 	}
 	for name, c := range cases {
 		var out, errOut strings.Builder
-		if got := run(c.args, getenv, &out, &errOut); got != c.code {
+		if got := realMain(c.args, getenv, &out, &errOut); got != c.code {
 			t.Errorf("%s: exit %d, want %d (stderr %q)", name, got, c.code, errOut.String())
 		}
 	}
 	var out strings.Builder
-	run([]string{"--version"}, getenv, &out, io.Discard)
+	realMain([]string{"--version"}, getenv, &out, io.Discard)
 	if !strings.HasPrefix(out.String(), "vicus ") {
 		t.Errorf("--version printed %q", out.String())
 	}

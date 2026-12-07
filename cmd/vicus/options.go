@@ -50,7 +50,7 @@ type ClockSpec struct {
 }
 
 // sceneIDs lists the scenes a user can ask for.
-var sceneIDs = []string{"city"}
+var sceneIDs = []string{"city", "demo"}
 
 const maxFPS = 60
 

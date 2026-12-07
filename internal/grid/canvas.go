@@ -109,6 +109,10 @@ func (c *Canvas) Dot(l Layer, dx, dy int, col RGB) {
 	c.glyph[i] = 0
 }
 
+// Width and Height are the canvas size in cells.
+func (c *Canvas) Width() int  { return c.w }
+func (c *Canvas) Height() int { return c.h }
+
 // Layer declares a layer, or returns the one already declared under name.
 // The mono shade is one of ' ', '░', '▒', '▓', '█'. Declaring a name again
 // with another kind or shade is a bug in the scene and panics.

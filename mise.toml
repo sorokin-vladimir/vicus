@@ -7,13 +7,14 @@ lefthook = "2.2.4"
 "aqua:betterleaks/betterleaks" = "1.10.1"
 "aqua:crate-ci/typos" = "1.52.2"
 
-[tasks.run]
-description = "Run vicus on the real clock"
-run = "go run ./cmd/vicus"
+# The demo scene until the city is ported.
+[tasks.dev]
+description = "Run vicus on the real clock with the dev status line"
+run = "go run ./cmd/vicus --scene demo --dev"
 
 [tasks.fast]
 description = "Run vicus with a whole day in 3 minutes"
-run = "go run ./cmd/vicus --time fast --day-minutes 3"
+run = "go run ./cmd/vicus --scene demo --dev --time fast --day-minutes 3"
 
 [tasks.build]
 description = "Build the binary into bin/"
@@ -30,13 +31,22 @@ run = "golangci-lint run ./..."
 [tasks.lint-os]
 description = "Run golangci-lint for the other target OSes (build-tagged files)"
 run = [
-  "GOOS=linux golangci-lint run ./...",
-  "GOOS=windows golangci-lint run ./...",
+	"GOOS=linux golangci-lint run ./...",
+	"GOOS=windows golangci-lint run ./...",
 ]
 
 [tasks.check]
 description = "Full local check: vet + lint (every OS) + test + vulnerabilities + shellcheck + secrets + typos"
-run = ["go vet ./...", "golangci-lint run ./...", { task = "lint-os" }, "go test ./...", "govulncheck ./...", { task = "shellcheck" }, { task = "secrets" }, { task = "typos" }]
+run = [
+	"go vet ./...",
+	"golangci-lint run ./...",
+	{ task = "lint-os" },
+	"go test ./...",
+	"govulncheck ./...",
+	{ task = "shellcheck" },
+	{ task = "secrets" },
+	{ task = "typos" },
+]
 
 [tasks.shellcheck]
 description = "Run ShellCheck over every tracked shell script"
