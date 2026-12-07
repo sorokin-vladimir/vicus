@@ -1,0 +1,46 @@
+version: 2
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - main: ./cmd/vicus/
+    binary: vicus
+    env:
+      - CGO_ENABLED=0
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w
+      - -X main.version={{ .Version }}
+
+archives:
+  # What Homebrew installs from, and Windows users download (a zip with
+  # vicus.exe).
+  - id: tarballs
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "vicus_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+  # A bare binary per OS and arch, for scripts/install.sh.
+  - id: binaries
+    formats: [binary]
+    name_template: "vicus-{{ .Os }}-{{ .Arch }}"
+
+checksum:
+  name_template: "checksums.txt"
+
+# Release notes come from CHANGELOG.md through scripts/changelog-notes.sh.
+changelog:
+  disable: true
+
+release:
+  name_template: "{{ .Env.RELEASE_NAME }}"
+  header: |
+    {{ .Env.RELEASE_HEADER }}

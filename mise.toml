@@ -6,6 +6,9 @@ golangci-lint = "2.15.0"
 lefthook = "2.2.4"
 "aqua:betterleaks/betterleaks" = "1.10.1"
 "aqua:crate-ci/typos" = "1.52.2"
+"aqua:jdx/jactionlint" = "2.7.1"
+goreleaser = "2.20.5"
+"aqua:charmbracelet/freeze" = "0.2.2"
 
 [tasks.dev]
 description = "Run the city on the real clock with the dev status line"
@@ -53,7 +56,24 @@ run = [
 	{ task = "shellcheck" },
 	{ task = "secrets" },
 	{ task = "typos" },
+	{ task = "actions" },
 ]
+
+[tasks.actions]
+description = "Lint the GitHub Actions workflows"
+run = "jactionlint"
+
+[tasks.snapshot]
+description = "Build every release target locally into dist/, without publishing"
+run = "goreleaser release --snapshot --clean"
+
+[tasks.screenshot]
+description = "Render the city's night capture into docs/city-night.svg for the README"
+run = "bash scripts/screenshot.sh"
+
+[tasks.release]
+description = "Cut a release: promote CHANGELOG.md, commit, tag (no push). Usage: mise run release <version|patch|minor|major>"
+run = "bash scripts/release.sh"
 
 [tasks.shellcheck]
 description = "Run ShellCheck over every tracked shell script"

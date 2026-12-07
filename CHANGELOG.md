@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+A human title for a release is written as an em-dash suffix on its heading,
+e.g. `## [0.2.0] - 2026-12-20 — The train window`.
+
+## [Unreleased] — The night city
+
+### Added
+
+- The night city: three rows of buildings grown from a seed, windows that
+  light up on their own evening schedules, a viaduct with a lit rail and
+  lamps, a train, a plane and, on some nights, fireworks.
+- Day and night follow the real clock; `--time fast` runs a whole day in
+  `--day-minutes`, `--time HH:MM` holds one hour, and `Space` pauses.
+- The moon keeps the real sky: its phase comes from the date, it rises from
+  behind the buildings on the left and sets on the right, up for twelve hours
+  around its transit, so a full moon stays all night and a new moon not at
+  all. With `--time fast` the phases go by with the days.
+- Stars come out from the top of the sky down as it darkens and go out from
+  the horizon up at dawn; none shine in the moon's glare.
+- A monochrome mode, `--mono` or `NO_COLOR`, drawn in the terminal's own
+  colours with shades instead of colour.
+- `--capture DIR` writes the scene at noon, dusk and night as `.ans` files.
+- `--dev`: a status line with redraws per second, and keys to trigger the
+  next event (`e`) and switch to mono (`m`).
+- A config file, `~/.config/vicus/vicus.toml` (`%APPDATA%\vicus\vicus.toml`
+  on Windows), with the same keys as the flags.
+- Low power by design: slow changes share a 2 Hz tick, the full frame rate
+  runs only while something moves, and an unchanged frame writes nothing.

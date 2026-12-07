@@ -153,7 +153,7 @@ func (l *loop) wake(now time.Time, dirty bool) (time.Time, error) {
 	moving := l.cfg.Scene.Moving() || len(starts) > 0
 	p := l.sched.Plan(since, moving, dirty, l.rhythm.Next())
 	next := l.start.Add(time.Duration(p.Wake * float64(time.Second)))
-	t := scene.Time{Hour: hour, Daylight: clock.Daylight(hour), Tick: p.Tick, Now: since}
+	t := scene.Time{Days: l.cfg.Clock.Days(now), Hour: hour, Daylight: clock.Daylight(hour), Tick: p.Tick, Now: since}
 	if l.canvas.Width() > 0 {
 		for _, s := range starts {
 			l.events.Start(s.Name, t)

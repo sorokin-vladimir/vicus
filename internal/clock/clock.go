@@ -23,35 +23,46 @@ type Spec struct {
 	Hour float64 // for Fixed
 }
 
-// Clock tells the scene hour at a moment.
+// Clock tells the scene's date and hour at a moment.
 type Clock struct {
 	spec       Spec
 	dayMinutes float64
-	// In Fast mode the hour runs from baseHour at baseTime.
-	baseHour float64
+	// In Fast mode the days run from baseDays at baseTime.
+	baseDays float64
 	baseTime time.Time
 	paused   bool
-	frozen   float64 // the hour shown while paused
+	frozen   float64 // the days shown while paused
 }
 
 // New returns a clock; dayMinutes is the length of a day in Fast mode.
 func New(spec Spec, dayMinutes float64, start time.Time) *Clock {
-	return &Clock{spec: spec, dayMinutes: dayMinutes, baseHour: hourOf(start), baseTime: start}
+	return &Clock{spec: spec, dayMinutes: dayMinutes, baseDays: daysOf(start), baseTime: start}
 }
 
-// Hour is the scene hour at now, from 0 up to 24.
-func (c *Clock) Hour(now time.Time) float64 {
+// Days is the scene's date and time at now: days since 1970-01-01 in local
+// time, with the hour as the fraction. A fast clock runs through dates too,
+// so slow cycles such as the moon's phases go by faster.
+func (c *Clock) Days(now time.Time) float64 {
 	if c.paused {
 		return c.frozen
 	}
 	switch c.spec.Mode {
 	case Fixed:
-		return c.spec.Hour
+		return math.Floor(daysOf(now)) + c.spec.Hour/24
 	case Fast:
-		return wrap(c.baseHour + now.Sub(c.baseTime).Minutes()*24/c.dayMinutes)
+		return c.baseDays + now.Sub(c.baseTime).Minutes()/c.dayMinutes
 	case Real:
 	}
-	return hourOf(now)
+	return daysOf(now)
+}
+
+// Hour is the scene hour at now, from 0 up to 24.
+func (c *Clock) Hour(now time.Time) float64 {
+	if c.spec.Mode == Fixed {
+		return c.spec.Hour
+	}
+	d := c.Days(now)
+	return wrap((d - math.Floor(d)) * 24)
 }
 
 // Paused reports whether the clock stands still.
@@ -61,12 +72,18 @@ func (c *Clock) Paused() bool { return c.paused }
 // from where it stopped; the real clock goes back to the real time.
 func (c *Clock) TogglePause(now time.Time) {
 	if !c.paused {
-		c.frozen = c.Hour(now)
+		c.frozen = c.Days(now)
 		c.paused = true
 		return
 	}
 	c.paused = false
-	c.baseHour, c.baseTime = c.frozen, now
+	c.baseDays, c.baseTime = c.frozen, now
+}
+
+// daysOf is t as days since 1970-01-01 in t's own time zone.
+func daysOf(t time.Time) float64 {
+	_, offset := t.Zone()
+	return (float64(t.Unix()+int64(offset)) + float64(t.Nanosecond())/1e9) / 86400
 }
 
 // Sun times, as in locus.
@@ -98,8 +115,4 @@ func wrap(h float64) float64 {
 		h = 0
 	}
 	return h
-}
-
-func hourOf(t time.Time) float64 {
-	return float64(t.Hour()) + float64(t.Minute())/60 + float64(t.Second())/3600 + float64(t.Nanosecond())/3.6e12
 }

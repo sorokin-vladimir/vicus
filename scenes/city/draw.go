@@ -87,34 +87,42 @@ func (s *Scene) Draw(c *grid.Canvas, t scene.Time) {
 	}
 }
 
-func (s *Scene) drawMoon(c *grid.Canvas, lk *look) {
-	if lk.t.Daylight >= 0.85 {
-		return
-	}
-	moon := c.Layer("moon", grid.Field, '█')
-	mx, my, r := int(float64(s.w)*0.78), int(float64(s.h*2)*0.16), 2.3
-	for y := my - 3; y <= my+3; y++ {
-		for x := mx - 3; x <= mx+3; x++ {
-			if y >= 0 && y < s.h*2 && math.Hypot(float64(x-mx), float64(y-my)) <= r {
-				c.Fill(moon, x, y, grid.Mix(moonColor, lk.sky[y], lk.t.Daylight/0.85))
-			}
-		}
-	}
-}
+// Stars come out from the top of the sky down as it darkens, and go out from
+// the horizon up at dawn: a star shows once the daylight falls below a
+// threshold that drops with its height, and brightens over starFade.
+const (
+	starsFirst = 0.45 // daylight at which the highest stars appear
+	starsLast  = 0.12 // daylight at which the lowest stars appear
+	starFade   = 0.08 // daylight over which a star brightens to full
+	starBand   = 0.55 // stars fill the top share of the sky
+)
 
 func (s *Scene) drawStars(c *grid.Canvas, lk *look) {
-	if lk.t.Daylight >= 0.4 {
+	if lk.t.Daylight >= starsFirst {
 		return
 	}
 	stars := c.Layer("stars", grid.Dots, ' ')
+	// The moon's glare hides the stars around it; it also keeps a star from
+	// sharing a cell with the disc's edge.
+	mx, my, moonUp := s.moonPlace(lk.t)
 	for i := range s.w * s.h / 10 {
 		k := hash(s.seed, 200, uint64(i))
+		low := unit(k, 2) // 0 at the top of the band, 1 at its bottom
+		threshold := starsFirst - (starsFirst-starsLast)*low
+		shown := math.Min(1, (threshold-lk.t.Daylight)/starFade)
+		if shown <= 0 {
+			continue
+		}
 		// Each star blinks off now and then, on the ambient tick.
 		if unit(k, uint64(lk.t.Tick*0.7+unit(k, 3)*10)) < 0.08 {
 			continue
 		}
-		bright := (0.35 + 0.65*unit(k, 4)) * (1 - lk.t.Daylight/0.4)
-		c.Dot(stars, int(unit(k, 1)*float64(s.w*2)), int(unit(k, 2)*float64(s.h*4)*0.55), grid.Mix(lk.pal.skyTop, starColor, bright))
+		dx, dy := int(unit(k, 1)*float64(s.w*2)), int(low*float64(s.h*4)*starBand)
+		if moonUp && math.Hypot(float64(dx)/2-mx, float64(dy)/2-my) < moonRadius+moonGlare {
+			continue
+		}
+		bright := (0.35 + 0.65*unit(k, 4)) * shown
+		c.Dot(stars, dx, dy, grid.Mix(lk.sky[dy/2], starColor, bright))
 	}
 }
 

@@ -84,6 +84,35 @@ func TestDaylight(t *testing.T) {
 	}
 }
 
+func TestDays(t *testing.T) {
+	// 2026-12-07 is day 20794 since 1970-01-01: 20454 days to 2026-01-01,
+	// and it is the year's 341st day.
+	noon := at(12, 0, 0)
+	real := clock.New(clock.Spec{Mode: clock.Real}, 24, noon)
+	if got := real.Days(noon); !near(got, 20794.5) {
+		t.Errorf("real at noon: %v, want 20794.5", got)
+	}
+
+	start := at(22, 0, 0)
+	fast := clock.New(clock.Spec{Mode: clock.Fast}, 24, start)
+	// Three minutes of a 24-minute day are three hours: 1:00 the next day.
+	if got := fast.Days(start.Add(3 * time.Minute)); !near(got, 20795+1.0/24) {
+		t.Errorf("fast after 3 min: %v, want 20795.0417", got)
+	}
+	if got := fast.Hour(start.Add(3 * time.Minute)); !near(got, 1) {
+		t.Errorf("fast hour after 3 min: %v, want 1", got)
+	}
+	fast.TogglePause(start.Add(3 * time.Minute))
+	if got := fast.Days(start.Add(time.Hour)); !near(got, 20795+1.0/24) {
+		t.Errorf("paused: %v, want the days to stand still", got)
+	}
+
+	fixed := clock.New(clock.Spec{Mode: clock.Fixed, Hour: 18}, 24, noon)
+	if got := fixed.Days(at(3, 0, 0)); !near(got, 20794.75) {
+		t.Errorf("fixed: %v, want today at 18:00, 20794.75", got)
+	}
+}
+
 func TestRealAndFixed(t *testing.T) {
 	start := at(9, 0, 0)
 	real := clock.New(clock.Spec{Mode: clock.Real}, 24, start)

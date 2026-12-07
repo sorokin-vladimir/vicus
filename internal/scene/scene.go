@@ -9,6 +9,7 @@ import (
 
 // Time is what a scene is told about time on every update and draw.
 type Time struct {
+	Days     float64 // scene date: days since 1970-01-01, local time, the hour as the fraction
 	Hour     float64 // scene clock, 0 to 24
 	Daylight float64 // 0 at night, 1 in full day
 	Tick     float64 // seconds, quantized to the ambient tick: slow life reads only this
