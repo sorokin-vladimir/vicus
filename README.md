@@ -39,6 +39,7 @@ vicus                         # the city on your clock
 vicus --time 23:00            # hold one hour
 vicus --time fast             # a whole day in 24 minutes
 vicus --time fast --day-minutes 3
+vicus --weather snow          # hold one weather
 vicus --mono                  # the terminal's own colours
 ```
 
@@ -52,11 +53,12 @@ vicus --mono                  # the terminal's own colours
 | `--scene` | the scene to show; `city` for now | `city` |
 | `--time` | `real`, `fast`, or an hour `HH[:MM]` | `real` |
 | `--day-minutes` | length of a day with `--time fast` | `24` |
+| `--weather` | `generated`, changing slowly with the seed and the date, or one fixed weather: `clear`, `cloudy`, `overcast`, `fog`, `drizzle`, `rain`, `wet-snow`, `snow`, `blizzard`, `storm` | `generated` |
 | `--fps` | frame rate while something moves | `15` |
 | `--seed` | the city's layout; `0` derives it from the host name, so your machine always shows the same city | `0` |
 | `--mono` | shades instead of colours; also on with `NO_COLOR` | off |
 | `--capture DIR` | write the scene at noon, dusk and night as `.ans` files, then quit | |
-| `--dev` | a status line with redraws per second, `e` to start the next event, `m` to switch to mono, a log in the temp dir | off |
+| `--dev` | a status line with redraws per second, `e` to start the next event, `m` to switch to mono, `W` to cycle the weathers, a log in the temp dir | off |
 | `--config FILE` | config file | see below |
 
 ## Config
@@ -65,6 +67,7 @@ vicus --mono                  # the terminal's own colours
 
 ```toml
 time = "real"
+weather = "generated"
 fps = 15
 seed = 42
 mono = false

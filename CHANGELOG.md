@@ -23,11 +23,18 @@ e.g. `## [0.2.0] - 2026-12-20 — The train window`.
   all. With `--time fast` the phases go by with the days.
 - Stars come out from the top of the sky down as it darkens and go out from
   the horizon up at dawn; none shine in the moon's glare.
+- Weather that changes slowly with the seed and the date, in spells of an
+  hour or so, with seasons and morning fog: clouds drifting with the wind,
+  an overcast sky that greys the city and lights its windows early, fog that
+  swallows the far buildings first, drizzle, rain and storms with lightning,
+  wet snow, powdery snow and blizzards. At night clouds let the moon through
+  their thin edges and glow with the city's light. `--weather` holds one
+  weather instead.
 - A monochrome mode, `--mono` or `NO_COLOR`, drawn in the terminal's own
   colours with shades instead of colour.
 - `--capture DIR` writes the scene at noon, dusk and night as `.ans` files.
 - `--dev`: a status line with redraws per second, and keys to trigger the
-  next event (`e`) and switch to mono (`m`).
+  next event (`e`), switch to mono (`m`) and cycle the weathers (`W`).
 - A config file, `~/.config/vicus/vicus.toml` (`%APPDATA%\vicus\vicus.toml`
   on Windows), with the same keys as the flags.
 - Low power by design: slow changes share a 2 Hz tick, the full frame rate
