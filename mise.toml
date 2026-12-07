@@ -21,6 +21,10 @@ run = "go run ./cmd/vicus --dev --time fast --day-minutes 24"
 description = "Write noon, dusk and night captures of the city into captures/"
 run = "go run ./cmd/vicus --capture captures"
 
+[tasks.power]
+description = "Measure the power vicus adds over idle (macOS, sudo); results in power/"
+run = "scripts/power.sh"
+
 [tasks.build]
 description = "Build the binary into bin/"
 run = "go build -o ./bin/vicus ./cmd/vicus"

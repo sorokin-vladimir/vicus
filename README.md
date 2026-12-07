@@ -82,6 +82,7 @@ mise run dev        # the city with the --dev status line
 mise run fast       # a day in 24 minutes
 mise run check      # vet, lint on every OS, tests, vulnerabilities, spelling, secrets
 mise run capture    # captures/ with noon, dusk and night
+mise run power      # power over idle on macOS: mise run power -- --minutes 3 -- --weather rain
 mise run snapshot   # every release target into dist/, nothing published
 mise run release patch   # promote CHANGELOG.md, commit and tag; pushing the tag releases
 ```
