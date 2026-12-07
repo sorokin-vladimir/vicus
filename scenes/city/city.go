@@ -6,6 +6,7 @@ package city
 import (
 	"github.com/sorokin-vladimir/vicus/internal/rhythm"
 	"github.com/sorokin-vladimir/vicus/internal/scene"
+	"github.com/sorokin-vladimir/vicus/internal/weather"
 )
 
 // windowGlyph is how a window looks, one every other column; one constant so
@@ -20,6 +21,10 @@ const (
 	burstSparks = 48
 	quietWindow = 300.0 // seconds between two large events
 	lampEvery   = 9     // cells between the viaduct's lamps
+	haloRadius  = 2.6   // half-block pixels a lamp's halo reaches
+	haloBase    = 0.07  // halo strength in clear air
+	haloFog     = 0.18  // added in thick fog
+	fullFPS     = 60.0  // ask for as much as the loop allows: smooth motion
 )
 
 // building is one block; its height is a share of the scene height, so the
@@ -79,6 +84,9 @@ type Scene struct {
 	train  train
 	plane  plane
 	bursts []burst
+	strike strike
+	// weather as of the last update, for FPS: rain and snow need frames.
+	weather weather.Weather
 }
 
 // New returns the city.
@@ -105,6 +113,7 @@ func (s *Scene) Events() ([]rhythm.Event, float64) {
 		{Name: "train", Size: rhythm.Large, Every: 240},
 		{Name: "plane", Size: rhythm.Large, Every: 330},
 		{Name: "fireworks", Size: rhythm.Large, Every: 1800, From: 21, To: 1},
+		{Name: "lightning", Size: rhythm.Small, Every: lightningEvery}, // only in a storm
 	}, quietWindow
 }
 
@@ -128,11 +137,14 @@ func (s *Scene) Start(name string, t scene.Time) {
 				key:   bk,
 			})
 		}
+	case "lightning":
+		s.startLightning(t, k)
 	}
 }
 
 // Update ends events that have left the window.
 func (s *Scene) Update(t scene.Time) {
+	s.weather = t.Weather
 	if s.train.on {
 		tail := s.trainHead(t.Now) - float64(s.train.dir*s.train.length)
 		if (s.train.dir > 0 && tail > float64(s.w*2)) || (s.train.dir < 0 && tail < 0) {
@@ -144,6 +156,9 @@ func (s *Scene) Update(t scene.Time) {
 			s.plane.on = false
 		}
 	}
+	if s.strike.on && t.Now-s.strike.t0 > s.strikeLife() {
+		s.strike.on = false
+	}
 	live := s.bursts[:0]
 	for _, b := range s.bursts {
 		if t.Now < b.t0+burstLife {
@@ -153,8 +168,21 @@ func (s *Scene) Update(t scene.Time) {
 	s.bursts = live
 }
 
-// Moving is true while a train, a plane or fireworks are out.
-func (s *Scene) Moving() bool { return s.train.on || s.plane.on || len(s.bursts) > 0 }
+// FPS asks for the full frame rate while a train, a plane, fireworks or a
+// lightning strike are out, a few frames for falling rain or snow, and rests
+// otherwise.
+func (s *Scene) FPS() float64 {
+	if s.train.on || s.plane.on || len(s.bursts) > 0 || s.strike.on {
+		return fullFPS
+	}
+	if raining(s.weather) {
+		return rainFPS
+	}
+	if kind, ok := snowKindOf(s.weather); ok {
+		return kind.fps
+	}
+	return 0
+}
 
 // trainHead is the head of the train in dots.
 func (s *Scene) trainHead(now float64) float64 {

@@ -15,6 +15,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/sorokin-vladimir/vicus/internal/clock"
+	"github.com/sorokin-vladimir/vicus/internal/weather"
 )
 
 // Options is what vicus runs with. Each source overrides the one before it:
@@ -26,6 +27,7 @@ type Options struct {
 	FPS        int     `toml:"fps"`
 	Seed       uint64  `toml:"seed"` // 0 derives the seed from the host name
 	Mono       bool    `toml:"mono"`
+	Weather    string  `toml:"weather"` // "generated" or a preset name
 
 	// Flag only: they make no sense as a lasting setting.
 	Capture string `toml:"-"`
@@ -37,12 +39,12 @@ type Options struct {
 }
 
 // sceneIDs lists the scenes a user can ask for.
-var sceneIDs = []string{"city", "demo"}
+var sceneIDs = []string{"city"}
 
 const maxFPS = 60
 
 func defaults() Options {
-	return Options{Scene: "city", Time: "real", DayMinutes: 24, FPS: 15}
+	return Options{Scene: "city", Time: "real", DayMinutes: 24, FPS: 15, Weather: "generated"}
 }
 
 // usageError is a bad command line; the flag package has already printed it
@@ -63,6 +65,7 @@ func loadOptions(args []string, getenv func(string) string, stderr io.Writer) (O
 	flags.IntVar(&f.FPS, "fps", d.FPS, "frames per second while something moves")
 	flags.Uint64Var(&f.Seed, "seed", d.Seed, "seed of the scene's layout; 0 derives it from the host name")
 	flags.BoolVar(&f.Mono, "mono", d.Mono, "terminal colours only; also on with NO_COLOR")
+	flags.StringVar(&f.Weather, "weather", d.Weather, "generated, or a fixed weather: "+strings.Join(weather.PresetNames, ", "))
 	flags.StringVar(&f.Capture, "capture", "", "write still frames at noon, dusk and night into `dir`, then quit")
 	flags.BoolVar(&f.Dev, "dev", false, "status line, debug keys and a log file")
 	flags.BoolVar(&f.Version, "version", false, "print the version and quit")
@@ -108,6 +111,8 @@ func loadOptions(args []string, getenv func(string) string, stderr io.Writer) (O
 			o.Seed = f.Seed
 		case "mono":
 			o.Mono = f.Mono
+		case "weather":
+			o.Weather = f.Weather
 		}
 	})
 	o.Capture, o.Dev, o.Version = f.Capture, f.Dev, f.Version
@@ -122,6 +127,8 @@ func (o Options) validate() error {
 	switch {
 	case !slices.Contains(sceneIDs, o.Scene):
 		return fmt.Errorf("unknown scene %q; known: %s", o.Scene, strings.Join(sceneIDs, ", "))
+	case o.Weather != "generated" && !slices.Contains(weather.PresetNames, o.Weather):
+		return fmt.Errorf("unknown weather %q; use generated or one of: %s", o.Weather, strings.Join(weather.PresetNames, ", "))
 	case o.DayMinutes <= 0:
 		return fmt.Errorf("day-minutes must be above 0, got %g", o.DayMinutes)
 	case o.FPS < 1 || o.FPS > maxFPS:

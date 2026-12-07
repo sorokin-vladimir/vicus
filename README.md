@@ -49,7 +49,7 @@ vicus --mono                  # the terminal's own colours
 
 | Flag | | Default |
 |---|---|---|
-| `--scene` | `city`, or `demo` (a small scene for checking the core) | `city` |
+| `--scene` | the scene to show; `city` for now | `city` |
 | `--time` | `real`, `fast`, or an hour `HH[:MM]` | `real` |
 | `--day-minutes` | length of a day with `--time fast` | `24` |
 | `--fps` | frame rate while something moves | `15` |
@@ -76,7 +76,7 @@ The tools are pinned in `mise.toml`.
 
 ```sh
 mise run dev        # the city with the --dev status line
-mise run fast       # a day in 3 minutes
+mise run fast       # a day in 24 minutes
 mise run check      # vet, lint on every OS, tests, vulnerabilities, spelling, secrets
 mise run capture    # captures/ with noon, dusk and night
 mise run snapshot   # every release target into dist/, nothing published

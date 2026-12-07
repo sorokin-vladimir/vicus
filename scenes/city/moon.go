@@ -21,6 +21,7 @@ const (
 	moonSpan     = 0.45         // half the share of the width it crosses
 	earthshine   = 0.07         // how much of the moon's light the dark part shows at night
 	moonGlare    = 2.5          // half-block pixels around the disc with no stars
+	dayMoonLit   = 0.4          // the least lit share of the disc that shows by day
 )
 
 // moonPhase is 0 at new moon, 0.5 at full, and runs towards 1 at the next.
@@ -54,14 +55,20 @@ func (s *Scene) drawMoon(c *grid.Canvas, lk *look) {
 	if !up {
 		return
 	}
+	p := moonPhase(lk.t.Days)
+	// By day only a moon from about a quarter to full shows, as a whitish
+	// disc; a thin crescent near the sun is lost in its glare.
+	if lit := (1 - math.Cos(2*math.Pi*p)) / 2; lk.t.Daylight > 0.5 && lit < dayMoonLit {
+		return
+	}
 	// Snap the centre to a pixel corner, so the disc keeps one symmetric
 	// shape as it moves instead of shimmering.
 	mx, my = math.Round(mx), math.Round(my)
 	moon := c.Layer("moon", grid.Field, '█')
 	sky := c.Layer("sky", grid.Field, ' ')
-	p := moonPhase(lk.t.Days)
 	k := math.Cos(2 * math.Pi * p)
-	pale := lk.t.Daylight * 0.75 // by day the moon is a pale disc
+	// By day the moon is a whitish disc; fog blurs it into the sky.
+	pale := math.Min(0.95, lk.t.Daylight*0.45+lk.fog*0.7)
 	ph := s.h * 2
 	for py := int(my - moonRadius - 1); py <= int(my+moonRadius+1); py++ {
 		if py < 0 || py >= ph {

@@ -154,6 +154,104 @@ func TestMonoShades(t *testing.T) {
 	}
 }
 
+// A soft dot leaves alone a cell that holds another layer's dots, such as a
+// lightning bolt, and adds to its own layer's.
+func TestDotSoftKeepsOtherDots(t *testing.T) {
+	c := grid.NewCanvas(2, 1)
+	bolt := c.Layer("bolt", grid.Dots, ' ')
+	rain := c.Layer("rain", grid.Dots, ' ')
+	c.Dot(bolt, 0, 0, white)
+	c.DotSoft(rain, 0, 1, blue)
+	c.DotSoft(rain, 2, 0, blue)
+	c.DotSoft(rain, 3, 1, blue)
+
+	f := c.Compose(grid.Truecolor)
+	if got := cell(t, f, 0, 0); got.Ch != '⠁' || got.Fg != white {
+		t.Errorf("bolt cell: %q %+v, want the bolt's dot kept", got.Ch, got.Fg)
+	}
+	if got := cell(t, f, 1, 0).Ch; got != '⠑' {
+		t.Errorf("rain cell: %q, want both drops", got)
+	}
+}
+
+func TestDotSoftKeepsShapes(t *testing.T) {
+	c := grid.NewCanvas(3, 1)
+	wall := c.Layer("wall", grid.Field, '▓')
+	windows := c.Layer("windows", grid.Glyphs, ' ')
+	rain := c.Layer("rain", grid.Dots, ' ')
+	for x := 0; x < 3; x++ {
+		c.Fill(wall, x, 0, blue)
+		c.Fill(wall, x, 1, grid.RGB{R: 30, G: 62, B: 204}) // a gradient's small step: still smooth
+	}
+	c.Fill(wall, 1, 0, red)            // cell 1: a half-block window
+	c.Glyph(windows, 2, 0, '▪', white) // cell 2: a glyph window
+	for x := 0; x < 6; x += 2 {
+		c.DotSoft(rain, x, 1, white)
+	}
+
+	f := c.Compose(grid.Truecolor)
+	if got := cell(t, f, 0, 0).Ch; got != '⠂' {
+		t.Errorf("plain wall: %q, want the drop", got)
+	}
+	if got := cell(t, f, 1, 0).Ch; got != '▀' {
+		t.Errorf("half-block window: %q, want it kept", got)
+	}
+	if got := cell(t, f, 2, 0).Ch; got != '▪' {
+		t.Errorf("glyph window: %q, want it kept", got)
+	}
+}
+
+// Pixel is the colour painted at a half-block pixel so far.
+func TestPixel(t *testing.T) {
+	c := grid.NewCanvas(2, 1)
+	wall := c.Layer("wall", grid.Field, '▓')
+	c.Fill(wall, 1, 1, red)
+	if got := c.Pixel(1, 1); got != red {
+		t.Errorf("painted pixel: %+v, want %+v", got, red)
+	}
+	if got := c.Pixel(0, 0); got != (grid.RGB{}) {
+		t.Errorf("unpainted pixel: %+v, want black", got)
+	}
+	if got := c.Pixel(2, 0); got != (grid.RGB{}) {
+		t.Errorf("pixel outside: %+v, want black", got)
+	}
+}
+
+// Behind is the background a dot would get: the average of its cell's halves.
+func TestBehind(t *testing.T) {
+	c := grid.NewCanvas(2, 1)
+	wall := c.Layer("wall", grid.Field, '▓')
+	c.Fill(wall, 1, 0, grid.RGB{R: 100, G: 40, B: 0})
+	c.Fill(wall, 1, 1, grid.RGB{R: 200, G: 60, B: 20})
+	if got, want := c.Behind(3, 2), (grid.RGB{R: 150, G: 50, B: 10}); got != want {
+		t.Errorf("behind a dot: %+v, want %+v", got, want)
+	}
+	if got := c.Behind(1, 0); got != (grid.RGB{}) {
+		t.Errorf("behind an unfilled cell: %+v, want black", got)
+	}
+	if got := c.Behind(-1, 9); got != (grid.RGB{}) {
+		t.Errorf("behind a dot outside: %+v, want black", got)
+	}
+}
+
+func TestBlend(t *testing.T) {
+	c := grid.NewCanvas(2, 1)
+	wall := c.Layer("wall", grid.Field, '▓')
+	c.Fill(wall, 0, 0, grid.RGB{R: 100, G: 100, B: 100})
+	c.Fill(wall, 0, 1, grid.RGB{R: 100, G: 100, B: 100})
+	c.Blend(0, 0, grid.RGB{R: 200, G: 100, B: 0}, 0.5) // light over the top half
+	c.Blend(5, 5, white, 1)                            // outside: ignored
+
+	f := c.Compose(grid.Truecolor)
+	if got, want := cell(t, f, 0, 0), (grid.Cell{Ch: '▀', Fg: grid.RGB{R: 150, G: 100, B: 50}, Bg: grid.RGB{R: 100, G: 100, B: 100}}); got != want {
+		t.Errorf("blended half: %+v, want %+v", got, want)
+	}
+	// Blending keeps the pixel's layer: mono still shows the wall's shade.
+	if got := cell(t, c.Compose(grid.Mono), 0, 0).Ch; got != '▓' {
+		t.Errorf("mono after a blend: %q, want the wall's ▓", got)
+	}
+}
+
 func TestMonoHalfBlocks(t *testing.T) {
 	c := grid.NewCanvas(4, 1)
 	sky := c.Layer("sky", grid.Field, ' ')

@@ -15,22 +15,47 @@ type look struct {
 	glass [3]grid.RGB    // an unlit window
 	lit   [3][4]grid.RGB // a lit window, per light kind
 	sky   []grid.RGB     // per half-block row
+	// light is the daylight the city feels: the sun's, dimmed by clouds and
+	// fog. Lights and windows follow it; the sky and the moon follow the sun.
+	light float64
+	// fog and the colour it turns things into.
+	fog      float64
+	fogColor grid.RGB
 }
 
+// gloom is how much full cloud cover takes from the daylight the city feels;
+// past gloomLightsFrom of that, windows light up, gloomLights a share per
+// unit of dimming.
+const (
+	gloom           = 0.5
+	gloomLightsFrom = 0.1
+	gloomLights     = 0.8
+)
+
 func (s *Scene) look(t scene.Time) *look {
-	lk := &look{t: t, pal: paletteAt(t.Hour)}
+	lk := &look{t: t, pal: paletteAt(t.Hour).overcast(t.Weather.Cloud, t.Daylight)}
+	lk.fog = t.Weather.Fog
+	if raining(t.Weather) { // rain and snow thicken the air
+		lk.fog = math.Max(lk.fog, rainHaze*t.Weather.Precip)
+	}
+	if kind, ok := snowKindOf(t.Weather); ok {
+		lk.fog = math.Max(lk.fog, kind.haze*t.Weather.Precip)
+	}
+	lk.fogColor = grid.MixLab(fogNight, fogDay, t.Daylight)
+	lk.pal = lk.pal.fogged(lk.fog, lk.fogColor)
+	lk.light = t.Daylight * (1 - gloom*t.Weather.Cloud) * (1 - fogGloom*lk.fog)
 	lk.wall = [3]grid.RGB{lk.pal.far, lk.pal.mid, lk.pal.near}
 	for r := range 3 {
-		lk.glass[r] = grid.Mix(lk.wall[r], lk.pal.glass, 0.25+0.6*t.Daylight)
+		lk.glass[r] = grid.Mix(lk.wall[r], lk.pal.glass, 0.25+0.6*lk.light)
 		for k, base := range lights {
-			c := grid.MixLab(base, lk.glass[r], t.Daylight*0.85)
+			c := grid.MixLab(base, lk.glass[r], lk.light*0.85)
 			switch r { // further rows have dimmer lights
 			case 0:
 				c = grid.MixLab(c, lk.wall[r], 0.5)
 			case 1:
 				c = grid.MixLab(c, lk.wall[r], 0.35)
 			}
-			lk.lit[r][k] = c
+			lk.lit[r][k] = grid.MixLab(c, lk.fogColor, lk.fog*fogDepth[r])
 		}
 	}
 	ph := s.h * 2
@@ -55,8 +80,11 @@ func (s *Scene) Draw(c *grid.Canvas, t scene.Time) {
 	}
 	s.drawStars(c, lk)
 	s.drawMoon(c, lk) // in front of the stars
-	s.drawFireworks(c, lk)
 	s.drawPlane(c, lk)
+	s.drawClouds(c, lk) // over the moon and the plane, under the fireworks
+	s.drawFireworks(c, lk)
+	s.drawFlash(c, lk) // the sky and clouds light up; the city stays dark
+	s.drawBolt(c, lk)  // behind the city
 
 	rowLayers := [3]grid.Layer{
 		c.Layer("far", grid.Field, '░'),
@@ -76,6 +104,8 @@ func (s *Scene) Draw(c *grid.Canvas, t scene.Time) {
 		}
 		if ri == 1 {
 			s.drawViaduct(c, lk, deck)
+			s.drawRain(c, lk, rainFar) // behind the near row
+			s.drawSnow(c, lk, snowFar)
 		}
 	}
 
@@ -85,16 +115,19 @@ func (s *Scene) Draw(c *grid.Canvas, t scene.Time) {
 			c.Fill(ground, x, py, lk.pal.ground)
 		}
 	}
+	s.drawRain(c, lk, rainNear) // in front of everything
+	s.drawSnow(c, lk, snowNear)
 }
 
 // Stars come out from the top of the sky down as it darkens, and go out from
 // the horizon up at dawn: a star shows once the daylight falls below a
 // threshold that drops with its height, and brightens over starFade.
 const (
-	starsFirst = 0.45 // daylight at which the highest stars appear
-	starsLast  = 0.12 // daylight at which the lowest stars appear
-	starFade   = 0.08 // daylight over which a star brightens to full
-	starBand   = 0.55 // stars fill the top share of the sky
+	starsFirst   = 0.45 // daylight at which the highest stars appear
+	starsLast    = 0.12 // daylight at which the lowest stars appear
+	starFade     = 0.08 // daylight over which a star brightens to full
+	starBand     = 0.55 // stars fill the top share of the sky
+	starsPer1000 = 88   // stars per thousand cells; was 100, 12% fewer on trial
 )
 
 func (s *Scene) drawStars(c *grid.Canvas, lk *look) {
@@ -105,11 +138,11 @@ func (s *Scene) drawStars(c *grid.Canvas, lk *look) {
 	// The moon's glare hides the stars around it; it also keeps a star from
 	// sharing a cell with the disc's edge.
 	mx, my, moonUp := s.moonPlace(lk.t)
-	for i := range s.w * s.h / 10 {
+	for i := range s.w * s.h * starsPer1000 / 1000 {
 		k := hash(s.seed, 200, uint64(i))
 		low := unit(k, 2) // 0 at the top of the band, 1 at its bottom
 		threshold := starsFirst - (starsFirst-starsLast)*low
-		shown := math.Min(1, (threshold-lk.t.Daylight)/starFade)
+		shown := math.Min(1, (threshold-lk.t.Daylight)/starFade) * (1 - lk.fog) // fog hides them
 		if shown <= 0 {
 			continue
 		}
@@ -180,7 +213,7 @@ func (s *Scene) drawBuilding(c *grid.Canvas, lk *look, l, windows grid.Layer, ri
 		for py := top - 3; py < top; py++ {
 			c.Fill(l, ax, py, wall)
 		}
-		if lk.t.Daylight < 0.5 && math.Mod(lk.t.Tick*0.5+unit(s.seed, s.rows[ri].id, bi, 50), 1) < 0.2 {
+		if lk.light < 0.5 && math.Mod(lk.t.Tick*0.5+unit(s.seed, s.rows[ri].id, bi, 50), 1) < 0.2 {
 			c.Fill(l, ax, top-3, antennaRed)
 		}
 	}
@@ -206,7 +239,7 @@ func (s *Scene) drawBuilding(c *grid.Canvas, lk *look, l, windows grid.Layer, ri
 // size of a star: one per cell across, two per cell down, only those lit,
 // and none by day, when the far row is a silhouette in the haze.
 func (s *Scene) drawFarWindows(c *grid.Canvas, lk *look, bi uint64, b building, top int) {
-	if lk.t.Daylight >= 0.5 {
+	if lk.light >= 0.5 {
 		return
 	}
 	// Left out of mono: there the far row stays a clean shade.
@@ -293,7 +326,11 @@ func (s *Scene) windowLight(lk *look, ri int, bi, col, row uint64) (grid.RGB, bo
 	if morning := 6 + unit(k, 5)*1.5; unit(k, 6) < 0.35 && h >= morning && h < morning+0.5+unit(k, 7)*1.5 {
 		lit = true
 	}
-	if lk.t.Daylight < 0.5 {
+	// On a gloomy day some people switch the light on.
+	if dim := lk.t.Daylight - lk.light; dim > gloomLightsFrom && unit(k, 11) < (dim-gloomLightsFrom)*gloomLights {
+		lit = unit(k, 1) < lived[ri]
+	}
+	if lk.light < 0.5 {
 		period := 40 + unit(k, 8)*300
 		if unit(k, uint64(math.Floor((lk.t.Tick+unit(k, 9)*period)/period))) < 0.05 {
 			lit = !lit
@@ -335,11 +372,20 @@ func (s *Scene) drawViaduct(c *grid.Canvas, lk *look, deck int) {
 	}
 	// At night a lamp every lampEvery cells, just above the rail. They burn
 	// steadily, so they add no redraws; mono leaves them out to keep the band.
-	if lk.t.Daylight < 0.5 {
+	if lk.light < 0.5 {
 		lamps := c.Layer("lamps", grid.Dots, grid.NoMono)
-		glow := grid.Mix(lampLight, lk.pal.rail, lk.t.Daylight*2)
+		glow := grid.Mix(lampLight, lk.pal.rail, lk.light*2)
 		for x := lampEvery / 2; x < s.w; x += lampEvery {
 			c.Dot(lamps, x*2, deck*2-1, glow)
+			// A soft halo around the lamp, wider and stronger in fog.
+			a := (haloBase + haloFog*lk.fog) * (1 - lk.light*2)
+			for py := deck - 3; py <= deck+1; py++ {
+				for hx := x - 3; hx <= x+3; hx++ {
+					if d := math.Hypot(float64(hx-x), float64(py-(deck-1))); d <= haloRadius {
+						c.Blend(hx, py, lampLight, a*(1-d/haloRadius))
+					}
+				}
+			}
 		}
 	}
 	if !s.train.on {

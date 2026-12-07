@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"os"
 	"os/signal"
 	"syscall"
@@ -14,6 +15,7 @@ import (
 	"github.com/sorokin-vladimir/vicus/internal/rhythm"
 	"github.com/sorokin-vladimir/vicus/internal/scene"
 	"github.com/sorokin-vladimir/vicus/internal/term"
+	"github.com/sorokin-vladimir/vicus/internal/weather"
 )
 
 // TickHz is the ambient tick: slow life changes this often (ADR 0003).
@@ -27,13 +29,14 @@ const (
 
 // Config is what the loop runs.
 type Config struct {
-	Scene scene.Scene
-	Seed  uint64
-	FPS   int
-	Mono  bool
-	Dev   bool // status line and debug keys
-	Clock *clock.Clock
-	Log   *log.Logger
+	Scene   scene.Scene
+	Seed    uint64
+	FPS     int
+	Mono    bool
+	Dev     bool // status line and debug keys
+	Clock   *clock.Clock
+	Weather weather.Source
+	Log     *log.Logger
 }
 
 // Loop runs the scene in t until the user quits or a signal arrives.
@@ -97,6 +100,26 @@ type loop struct {
 	rhythm  *rhythm.Rhythm
 	events  scene.Eventful // nil for a scene without events
 	pending []rhythm.Start // triggered by a key, started at the next wake
+	// preset is the --dev weather override: 0 the configured source, n the
+	// n-th of weather.PresetNames.
+	preset      int
+	lastWeather weather.Weather
+}
+
+// weather is the source in use: a --dev preset, or the configured one.
+func (l *loop) weather() weather.Source {
+	if l.preset == 0 {
+		return l.cfg.Weather
+	}
+	w, _ := weather.Preset(weather.PresetNames[l.preset-1])
+	return weather.Fixed(w)
+}
+
+func (l *loop) weatherName() string {
+	if l.preset == 0 {
+		return "configured"
+	}
+	return weather.PresetNames[l.preset-1]
 }
 
 // key handles one key and reports whether to quit.
@@ -109,6 +132,11 @@ func (l *loop) key(k byte, now time.Time) bool {
 	case 'm':
 		if l.cfg.Dev {
 			l.mono = !l.mono
+		}
+	case 'W': // cycle the weather presets, then back to the configured source
+		if l.cfg.Dev {
+			l.preset = (l.preset + 1) % (len(weather.PresetNames) + 1)
+			l.cfg.Log.Printf("weather %s", l.weatherName())
 		}
 	case 'e':
 		if l.cfg.Dev {
@@ -147,13 +175,16 @@ func (l *loop) wake(now time.Time, dirty bool) (time.Time, error) {
 	since := now.Sub(l.start).Seconds()
 	mono := l.cfg.Mono != l.mono
 	hour := l.cfg.Clock.Hour(now)
+	days := l.cfg.Clock.Days(now)
 	starts := l.pending
 	starts = append(starts, l.rhythm.Due(since, hour)...)
 	l.pending = nil
-	moving := l.cfg.Scene.Moving() || len(starts) > 0
-	p := l.sched.Plan(since, moving, dirty, l.rhythm.Next())
-	next := l.start.Add(time.Duration(p.Wake * float64(time.Second)))
-	t := scene.Time{Days: l.cfg.Clock.Days(now), Hour: hour, Daylight: clock.Daylight(hour), Tick: p.Tick, Now: since}
+	t := scene.Time{
+		Days: days, Hour: hour, Daylight: clock.Daylight(hour), Weather: l.weather().At(days),
+		Tick: math.Floor(since*TickHz) / TickHz, Now: since,
+	}
+	// Events start and actors move before the plan, so new motion gets its
+	// frame rate from this very wake.
 	if l.canvas.Width() > 0 {
 		for _, s := range starts {
 			l.events.Start(s.Name, t)
@@ -161,6 +192,9 @@ func (l *loop) wake(now time.Time, dirty bool) (time.Time, error) {
 		}
 		l.cfg.Scene.Update(t)
 	}
+	p := l.sched.Plan(since, l.cfg.Scene.FPS(), dirty || len(starts) > 0, l.rhythm.Next())
+	next := l.start.Add(time.Duration(p.Wake * float64(time.Second)))
+	l.lastWeather = t.Weather
 	if !p.Draw {
 		return next, nil
 	}
@@ -191,16 +225,17 @@ func (l *loop) wake(now time.Time, dirty bool) (time.Time, error) {
 func (l *loop) withStatus(f grid.Frame, hour, since float64) grid.Frame {
 	hh := int(hour)
 	mm := int((hour - float64(hh)) * 60)
-	moving := "rest"
-	if l.cfg.Scene.Moving() {
-		moving = "moving"
+	motion := "rest"
+	if fps := l.cfg.Scene.FPS(); fps > 0 {
+		motion = fmt.Sprintf("%.0f fps", math.Min(fps, float64(l.cfg.FPS)))
 	}
 	paused := ""
 	if l.cfg.Clock.Paused() {
 		paused = " paused"
 	}
-	text := fmt.Sprintf(" %02d:%02d%s | %s | %.1f redraws/s | %.0f cells | %.1f KB/s | space pause, e event, m mono, q quit ",
-		hh, mm, paused, moving, l.stats.redraws, l.stats.cells, l.stats.kbps)
+	w := l.lastWeather
+	text := fmt.Sprintf(" %02d:%02d%s | %s cloud %.2f precip %.2f %+.0f°C fog %.2f wind %+.2f | %s | %.1f redraws/s | %.0f cells | %.1f KB/s | space e W m q ",
+		hh, mm, paused, w.Name(), w.Cloud, w.Precip, w.Temp, w.Fog, w.Wind, motion, l.stats.redraws, l.stats.cells, l.stats.kbps)
 	cells := make([]grid.Cell, len(f.Cells)+f.W)
 	copy(cells, f.Cells)
 	putText(cells[len(f.Cells):], text, f.Mono)

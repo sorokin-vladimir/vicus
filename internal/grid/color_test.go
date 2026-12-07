@@ -7,6 +7,18 @@ import (
 	"github.com/sorokin-vladimir/vicus/internal/grid"
 )
 
+func TestGray(t *testing.T) {
+	for _, c := range []grid.RGB{{R: 200, G: 40, B: 40}, {R: 86, G: 146, B: 222}, {R: 250, G: 200, B: 120}} {
+		g := grid.Gray(c)
+		if d := int(g.R) - int(g.B); g.R != g.G || d > 1 || d < -1 {
+			t.Errorf("Gray(%+v) = %+v, not grey", c, g)
+		}
+		if diff := math.Abs(g.Lightness() - c.Lightness()); diff > 0.01 {
+			t.Errorf("Gray(%+v) lightness %.3f, want %.3f", c, g.Lightness(), c.Lightness())
+		}
+	}
+}
+
 func TestMixLab(t *testing.T) {
 	a, b := grid.RGB{R: 20, G: 30, B: 90}, grid.RGB{R: 240, G: 150, B: 110}
 	if got := grid.MixLab(a, b, 0); got != a {

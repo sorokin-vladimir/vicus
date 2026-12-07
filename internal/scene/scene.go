@@ -5,13 +5,15 @@ package scene
 import (
 	"github.com/sorokin-vladimir/vicus/internal/grid"
 	"github.com/sorokin-vladimir/vicus/internal/rhythm"
+	"github.com/sorokin-vladimir/vicus/internal/weather"
 )
 
 // Time is what a scene is told about time on every update and draw.
 type Time struct {
 	Days     float64 // scene date: days since 1970-01-01, local time, the hour as the fraction
 	Hour     float64 // scene clock, 0 to 24
-	Daylight float64 // 0 at night, 1 in full day
+	Daylight float64 // 0 at night, 1 in full day, by the sun alone
+	Weather  weather.Weather
 	Tick     float64 // seconds, quantized to the ambient tick: slow life reads only this
 	Now      float64 // seconds, continuous: for motion only
 }
@@ -25,8 +27,10 @@ type Scene interface {
 	Update(t Time)
 	// Draw paints the scene back to front.
 	Draw(c *grid.Canvas, t Time)
-	// Moving reports whether something needs the full frame rate now.
-	Moving() bool
+	// FPS is the frame rate the scene needs now: 0 at rest, a few frames a
+	// second for falling snow, the full rate for a train. The loop caps it at
+	// --fps.
+	FPS() float64
 }
 
 // Eventful is a scene with ambient events. The core schedules them; the

@@ -13,7 +13,7 @@ func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
 type step struct {
 	now        float64
-	moving     bool
+	fps        float64 // what the scene asks for; 0 at rest
 	dirty      bool
 	nextEvent  float64
 	draw       bool
@@ -27,10 +27,10 @@ func check(t *testing.T, s *run.Schedule, steps []step) {
 		if ev == 0 {
 			ev = none
 		}
-		p := s.Plan(st.now, st.moving, st.dirty, ev)
+		p := s.Plan(st.now, st.fps, st.dirty, ev)
 		if p.Draw != st.draw || !near(p.Tick, st.tick) || !near(p.Wake, st.wake) {
-			t.Errorf("at %.3f (moving %v, dirty %v): got %+v, want draw %v tick %.3f wake %.3f",
-				st.now, st.moving, st.dirty, p, st.draw, st.tick, st.wake)
+			t.Errorf("at %.3f (fps %v, dirty %v): got %+v, want draw %v tick %.3f wake %.3f",
+				st.now, st.fps, st.dirty, p, st.draw, st.tick, st.wake)
 		}
 	}
 }
@@ -39,11 +39,12 @@ func TestMotionDirtAndEvents(t *testing.T) {
 	s := run.NewSchedule(2, 10)
 	check(t, s, []step{
 		{now: 0, draw: true, tick: 0, wake: 0.5},
-		// Something moves: every frame draws, the next one at the frame rate.
-		{now: 0.1, moving: true, draw: true, tick: 0, wake: 0.2},
-		{now: 0.2, moving: true, draw: true, tick: 0, wake: 0.3},
+		// Something moves and asks for more than --fps: every frame draws, at
+		// the --fps cap.
+		{now: 0.1, fps: 30, draw: true, tick: 0, wake: 0.2},
+		{now: 0.2, fps: 30, draw: true, tick: 0, wake: 0.3},
 		// The frame rate never sleeps past the next tick.
-		{now: 0.45, moving: true, draw: true, tick: 0, wake: 0.5},
+		{now: 0.45, fps: 30, draw: true, tick: 0, wake: 0.5},
 		// A key or a resize asks for a frame at rest.
 		{now: 0.6, draw: true, tick: 0.5, wake: 1},
 		{now: 0.7, dirty: true, draw: true, tick: 0.5, wake: 1},
@@ -52,6 +53,16 @@ func TestMotionDirtAndEvents(t *testing.T) {
 		// An event in the past or after the tick does not.
 		{now: 0.8, nextEvent: 0.7, draw: false, tick: 0.5, wake: 1},
 		{now: 0.8, nextEvent: 3, draw: false, tick: 0.5, wake: 1},
+	})
+}
+
+func TestSceneSetsAFrameRateUnderTheCap(t *testing.T) {
+	s := run.NewSchedule(2, 15)
+	check(t, s, []step{
+		{now: 0, draw: true, tick: 0, wake: 0.5},
+		// Snow asks for 4 frames a second, under the cap of 15.
+		{now: 1, fps: 4, draw: true, tick: 1, wake: 1.25},
+		{now: 1.25, fps: 4, draw: true, tick: 1, wake: 1.5},
 	})
 }
 

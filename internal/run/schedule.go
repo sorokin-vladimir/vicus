@@ -26,14 +26,16 @@ func NewSchedule(tickHz float64, fps int) *Schedule {
 	return &Schedule{tickHz: tickHz, fps: float64(fps)}
 }
 
-// Plan is asked at time now, in seconds.
-func (s *Schedule) Plan(now float64, moving, dirty bool, nextEvent float64) Plan {
+// Plan is asked at time now, in seconds. fps is the frame rate the scene asks
+// for, 0 at rest; it is capped at the schedule's own.
+func (s *Schedule) Plan(now, fps float64, dirty bool, nextEvent float64) Plan {
 	idx := math.Floor(now * s.tickHz)
 	p := Plan{Tick: idx / s.tickHz, Wake: (idx + 1) / s.tickHz}
+	moving := fps > 0
 	p.Draw = !s.started || idx != s.lastTick || moving || dirty
 	s.started, s.lastTick = true, idx
 	if moving {
-		p.Wake = math.Min(p.Wake, now+1/s.fps)
+		p.Wake = math.Min(p.Wake, now+1/math.Min(fps, s.fps))
 	}
 	if nextEvent > now {
 		p.Wake = math.Min(p.Wake, nextEvent)

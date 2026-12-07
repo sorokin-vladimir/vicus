@@ -23,7 +23,7 @@ func (s *stub) Layout(w, h int, seed uint64) {
 }
 
 func (s *stub) Update(scene.Time) {}
-func (s *stub) Moving() bool      { return false }
+func (s *stub) FPS() float64      { return 0 }
 
 func (s *stub) Draw(c *grid.Canvas, t scene.Time) {
 	sky := c.Layer("sky", grid.Field, ' ')

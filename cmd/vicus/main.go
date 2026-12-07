@@ -17,8 +17,8 @@ import (
 	"github.com/sorokin-vladimir/vicus/internal/run"
 	"github.com/sorokin-vladimir/vicus/internal/scene"
 	"github.com/sorokin-vladimir/vicus/internal/term"
+	"github.com/sorokin-vladimir/vicus/internal/weather"
 	"github.com/sorokin-vladimir/vicus/scenes/city"
-	"github.com/sorokin-vladimir/vicus/scenes/demo"
 )
 
 // version is set at release time with -ldflags.
@@ -27,7 +27,6 @@ var version = "dev"
 // builtScenes makes a fresh scene by id; sceneIDs may list ids not built yet.
 var builtScenes = map[string]func() scene.Scene{
 	"city": func() scene.Scene { return city.New() },
-	"demo": func() scene.Scene { return demo.New() },
 }
 
 // The window a capture is rendered in.
@@ -82,7 +81,9 @@ func captureTo(o Options, build func() scene.Scene, stdout io.Writer) error {
 	}
 	for _, m := range capture.Moments {
 		path := filepath.Join(o.Capture, o.Scene+"-"+m.Name+".ans")
-		if err := os.WriteFile(path, capture.Render(build(), captureW, captureH, seedOf(o.Seed), m.Time(), mode), 0o644); err != nil {
+		t := m.Time()
+		t.Weather = weatherSource(o).At(t.Days)
+		if err := os.WriteFile(path, capture.Render(build(), captureW, captureH, seedOf(o.Seed), t, mode), 0o644); err != nil {
 			return err
 		}
 		_, _ = fmt.Fprintln(stdout, path)
@@ -94,12 +95,13 @@ func captureTo(o Options, build func() scene.Scene, stdout io.Writer) error {
 // exit, a panic included.
 func show(o Options, s scene.Scene, stderr io.Writer) (err error) {
 	cfg := run.Config{
-		Scene: s,
-		Seed:  seedOf(o.Seed),
-		FPS:   o.FPS,
-		Mono:  o.Mono,
-		Dev:   o.Dev,
-		Clock: clock.New(o.Clock, o.DayMinutes, time.Now()),
+		Scene:   s,
+		Seed:    seedOf(o.Seed),
+		FPS:     o.FPS,
+		Mono:    o.Mono,
+		Dev:     o.Dev,
+		Clock:   clock.New(o.Clock, o.DayMinutes, time.Now()),
+		Weather: weatherSource(o),
 	}
 	if o.Dev {
 		path := filepath.Join(os.TempDir(), "vicus.log")
@@ -125,6 +127,15 @@ func show(o Options, s scene.Scene, stderr io.Writer) (err error) {
 	}()
 	defer t.Close()
 	return run.Loop(t, cfg)
+}
+
+// weatherSource is the weather --weather asks for: generated from the seed,
+// or a fixed preset.
+func weatherSource(o Options) weather.Source {
+	if w, ok := weather.Preset(o.Weather); ok {
+		return weather.Fixed(w)
+	}
+	return weather.NewGenerated(seedOf(o.Seed))
 }
 
 // seedOf returns the seed, or one derived from the host name for 0, so the

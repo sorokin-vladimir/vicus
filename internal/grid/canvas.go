@@ -105,6 +105,65 @@ func (c *Canvas) Glyph(l Layer, x, y int, ch rune, col RGB) {
 	c.dots[i] = 0
 }
 
+// Blend mixes col into the half-block pixel x, py by share a, over whatever
+// is painted there: light, glow and haze. The pixel keeps its layer, so mono
+// frames do not change.
+func (c *Canvas) Blend(x, py int, col RGB, a float64) {
+	if x < 0 || py < 0 || x >= c.w || py >= c.h*2 {
+		return
+	}
+	i := py*c.w + x
+	c.field[i] = Mix(c.field[i], col, a)
+}
+
+// DotSoft is Dot for background particles such as rain and snow: it leaves
+// alone a cell that holds a glyph, another layer's dots, or two halves that
+// differ, so a drop passes a window or a lightning bolt without breaking it.
+func (c *Canvas) DotSoft(l Layer, dx, dy int, col RGB) {
+	if dx < 0 || dy < 0 || dx >= c.w*2 || dy >= c.h*4 {
+		return
+	}
+	x, y := dx/2, dy/4
+	i := y*c.w + x
+	if c.glyph[i] != 0 || (c.dots[i] != 0 && c.dotOf[i] != l.id) || distinct(c.field[2*y*c.w+x], c.field[(2*y+1)*c.w+x]) {
+		return
+	}
+	c.Dot(l, dx, dy, col)
+}
+
+// Pixel is the colour painted at the half-block pixel x, py so far; black
+// outside the canvas.
+func (c *Canvas) Pixel(x, py int) RGB {
+	if x < 0 || py < 0 || x >= c.w || py >= c.h*2 {
+		return RGB{}
+	}
+	return c.field[py*c.w+x]
+}
+
+// Behind is the background colour a dot at dx, dy would sit on: the average
+// of its cell's two halves; black outside the canvas.
+func (c *Canvas) Behind(dx, dy int) RGB {
+	if dx < 0 || dy < 0 || dx >= c.w*2 || dy >= c.h*4 {
+		return RGB{}
+	}
+	x, y := dx/2, dy/4
+	return avg(c.field[2*y*c.w+x], c.field[(2*y+1)*c.w+x])
+}
+
+// distinct tells a drawn shape from a smooth gradient: two colours differ
+// when their channels part by more than softDiff in all.
+func distinct(a, b RGB) bool {
+	d := func(x, y uint8) int {
+		if x > y {
+			return int(x - y)
+		}
+		return int(y - x)
+	}
+	return d(a.R, b.R)+d(a.G, b.G)+d(a.B, b.B) > softDiff
+}
+
+const softDiff = 24
+
 // Dot sets the Braille dot dx, dy (2 x 4 dots per cell). A cell has one dot
 // colour, the last dot's, and one dots layer: dots of a later layer replace
 // those of an earlier one, dots of the same layer add up.

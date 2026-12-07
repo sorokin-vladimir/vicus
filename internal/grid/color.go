@@ -54,6 +54,11 @@ func (c oklab) rgb() RGB {
 // Lightness is the OKLab L of the colour, 0 for black to 1 for white.
 func (c RGB) Lightness() float64 { return c.oklab().l }
 
+// Gray is the grey of the same OKLab lightness as c.
+func Gray(c RGB) RGB {
+	return oklab{c.oklab().l, 0, 0}.rgb()
+}
+
 // MixLab blends a towards b by t (clamped to 0..1) in OKLab, where halfway
 // looks halfway and blends do not turn muddy.
 func MixLab(a, b RGB, t float64) RGB {

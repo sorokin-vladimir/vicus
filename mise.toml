@@ -14,12 +14,8 @@ description = "Run the city on the real clock with the dev status line"
 run = "go run ./cmd/vicus --dev"
 
 [tasks.fast]
-description = "Run the city with a whole day in 3 minutes"
-run = "go run ./cmd/vicus --dev --time fast --day-minutes 3"
-
-[tasks.demo]
-description = "Run the demo scene, the reference for checking the core"
-run = "go run ./cmd/vicus --scene demo --dev"
+description = "Run the city with a whole day in 24 minutes"
+run = "go run ./cmd/vicus --dev --time fast --day-minutes 24"
 
 [tasks.capture]
 description = "Write noon, dusk and night captures of the city into captures/"

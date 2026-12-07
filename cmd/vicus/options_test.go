@@ -158,6 +158,25 @@ func TestTimeSpec(t *testing.T) {
 	}
 }
 
+func TestWeatherOption(t *testing.T) {
+	if o := mustLoad(t, env(t.TempDir())); o.Weather != "generated" {
+		t.Errorf("default weather %q, want generated", o.Weather)
+	}
+	for _, name := range []string{"generated", "clear", "rain", "blizzard", "storm"} {
+		if o := mustLoad(t, env(t.TempDir()), "--weather", name); o.Weather != name {
+			t.Errorf("--weather %s gave %q", name, o.Weather)
+		}
+	}
+	dir := t.TempDir()
+	writeConfig(t, dir, "weather = \"fog\"\n")
+	if o := mustLoad(t, env(dir)); o.Weather != "fog" {
+		t.Errorf("weather from the config: %q, want fog", o.Weather)
+	}
+	if _, err := load(t, env(t.TempDir()), "--weather", "hail"); err == nil {
+		t.Error("--weather hail should be rejected")
+	}
+}
+
 func TestRangeChecks(t *testing.T) {
 	bad := [][]string{
 		{"--fps", "0"},
