@@ -1,0 +1,7 @@
+[files]
+extend-exclude = [
+  "go.mod",
+  "go.sum",
+  # Golden captures are raw terminal frames.
+  "*.ans",
+]

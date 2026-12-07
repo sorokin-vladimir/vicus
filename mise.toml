@@ -1,0 +1,59 @@
+[tools]
+go = "1.27.4"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
+golangci-lint = "2.15.0"
+"aqua:koalaman/shellcheck" = "0.11.0"
+lefthook = "2.2.4"
+"aqua:betterleaks/betterleaks" = "1.10.1"
+"aqua:crate-ci/typos" = "1.52.2"
+
+[tasks.run]
+description = "Run vicus on the real clock"
+run = "go run ./cmd/vicus"
+
+[tasks.fast]
+description = "Run vicus with a whole day in 3 minutes"
+run = "go run ./cmd/vicus --time fast --day-minutes 3"
+
+[tasks.build]
+description = "Build the binary into bin/"
+run = "go build -o ./bin/vicus ./cmd/vicus"
+
+[tasks.test]
+description = "Run all tests"
+run = "go test ./..."
+
+[tasks.lint]
+description = "Run golangci-lint"
+run = "golangci-lint run ./..."
+
+[tasks.lint-os]
+description = "Run golangci-lint for the other target OSes (build-tagged files)"
+run = [
+  "GOOS=linux golangci-lint run ./...",
+  "GOOS=windows golangci-lint run ./...",
+]
+
+[tasks.check]
+description = "Full local check: vet + lint (every OS) + test + vulnerabilities + shellcheck + secrets + typos"
+run = ["go vet ./...", "golangci-lint run ./...", { task = "lint-os" }, "go test ./...", "govulncheck ./...", { task = "shellcheck" }, { task = "secrets" }, { task = "typos" }]
+
+[tasks.shellcheck]
+description = "Run ShellCheck over every tracked shell script"
+run = "git ls-files -z '*.sh' | xargs -0 -r shellcheck"
+
+[tasks.secrets]
+description = "Scan the git history for secrets (values redacted)"
+run = "betterleaks git --no-banner --redact --verbose ."
+
+[tasks.typos]
+description = "Check spelling in code, comments and docs"
+run = "typos"
+
+[tasks.tidy]
+description = "Tidy go modules"
+run = "go mod tidy"
+
+[tasks.hooks]
+description = "Install git hooks via lefthook"
+run = "lefthook install"

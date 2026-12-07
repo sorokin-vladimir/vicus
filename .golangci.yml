@@ -1,0 +1,61 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  enable:
+    - govet
+    - errcheck
+    - staticcheck
+    - misspell
+    - copyloopvar
+    - depguard
+    - errorlint
+    - exhaustive
+    - forbidigo
+    - gocritic
+    - nilerr
+    - nolintlint
+    - usestdlibvars
+
+  settings:
+    depguard:
+      rules:
+        # A scene draws on a canvas and reads the time it is given. The
+        # terminal and the loop belong to the core: a scene that writes to the
+        # terminal or paces itself breaks the redraw budget.
+        scenes:
+          files:
+            - "**/scenes/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/sorokin-vladimir/vicus/internal/term
+              desc: scenes draw on grid.Canvas; the core writes to the terminal
+            - pkg: github.com/sorokin-vladimir/vicus/internal/run
+              desc: the core paces frames; a scene reports Moving()
+            - pkg: time
+              desc: a scene reads time only from the Time it is given
+
+    # A switch whose every member matters says so with //exhaustive:enforce.
+    exhaustive:
+      explicit-exhaustive: true
+
+    forbidigo:
+      forbid:
+        - pattern: '^fmt\.Print(f|ln)?$'
+          msg: the scene owns the terminal; write to a given io.Writer or to the log
+
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+  exclusions:
+    rules:
+      # Tests do not draw in the terminal.
+      - path: _test\.go$
+        linters: [forbidigo]
+
+formatters:
+  enable:
+    - gofmt
