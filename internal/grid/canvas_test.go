@@ -1,0 +1,215 @@
+package grid_test
+
+import (
+	"testing"
+
+	"github.com/sorokin-vladimir/vicus/internal/grid"
+)
+
+var (
+	black = grid.RGB{}
+	red   = grid.RGB{R: 200, G: 40, B: 40}
+	blue  = grid.RGB{R: 30, G: 60, B: 200}
+	white = grid.RGB{R: 250, G: 250, B: 250}
+)
+
+func cell(t *testing.T, f grid.Frame, x, y int) grid.Cell {
+	t.Helper()
+	if f.W*f.H != len(f.Cells) {
+		t.Fatalf("frame %dx%d has %d cells", f.W, f.H, len(f.Cells))
+	}
+	return f.Cells[y*f.W+x]
+}
+
+func TestDotsOverField(t *testing.T) {
+	c := grid.NewCanvas(2, 1)
+	sky := c.Layer("sky", grid.Field, ' ')
+	stars := c.Layer("stars", grid.Dots, ' ')
+	c.Fill(sky, 0, 0, grid.RGB{R: 10, G: 20, B: 30})
+	c.Fill(sky, 0, 1, grid.RGB{R: 30, G: 40, B: 50})
+	c.Dot(stars, 0, 0, white) // left column, top row: dot 1
+	c.Dot(stars, 1, 3, white) // right column, bottom row: dot 8
+	c.Dot(stars, 2, 1, red)   // cell 1, left column, second row: dot 2
+
+	f := c.Compose(grid.Truecolor)
+	if got, want := cell(t, f, 0, 0), (grid.Cell{Ch: '⢁', Fg: white, Bg: grid.RGB{R: 20, G: 30, B: 40}}); got != want {
+		t.Errorf("dots 1+8 over two colours: %+v (%U), want %+v (%U)", got, got.Ch, want, want.Ch)
+	}
+	if got, want := cell(t, f, 1, 0), (grid.Cell{Ch: '⠂', Fg: red, Bg: black}); got != want {
+		t.Errorf("dot 2: %+v (%U), want %+v (%U)", got, got.Ch, want, want.Ch)
+	}
+}
+
+func TestGlyphOverDots(t *testing.T) {
+	c := grid.NewCanvas(1, 1)
+	wall := c.Layer("wall", grid.Field, '▓')
+	sparks := c.Layer("sparks", grid.Dots, ' ')
+	windows := c.Layer("windows", grid.Glyphs, ' ')
+	c.Fill(wall, 0, 0, blue)
+	c.Fill(wall, 0, 1, blue)
+	c.Dot(sparks, 0, 0, white)
+	c.Glyph(windows, 0, 0, '▪', red)
+
+	if got, want := cell(t, c.Compose(grid.Truecolor), 0, 0), (grid.Cell{Ch: '▪', Fg: red, Bg: blue}); got != want {
+		t.Errorf("glyph: %+v, want %+v", got, want)
+	}
+
+	// Painting order decides: a dot painted after the glyph replaces it, and
+	// the dots hidden under the glyph do not come back.
+	c.Dot(sparks, 1, 1, white)
+	if got, want := cell(t, c.Compose(grid.Truecolor), 0, 0), (grid.Cell{Ch: '⠐', Fg: white, Bg: blue}); got != want {
+		t.Errorf("dot after glyph: %+v (%U), want %+v (%U)", got, got.Ch, want, want.Ch)
+	}
+}
+
+func TestFieldHidesWhatIsUnder(t *testing.T) {
+	c := grid.NewCanvas(2, 1)
+	stars := c.Layer("stars", grid.Dots, ' ')
+	moon := c.Layer("moon", grid.Glyphs, ' ')
+	house := c.Layer("house", grid.Field, '▓')
+
+	// Cell 0: dots in both halves, then a house covers only the bottom half.
+	c.Dot(stars, 0, 0, white) // top half
+	c.Dot(stars, 1, 3, white) // bottom half
+	c.Fill(house, 0, 1, blue)
+	// Cell 1: a glyph, then a house covers the bottom half.
+	c.Glyph(moon, 1, 0, 'o', white)
+	c.Fill(house, 1, 1, blue)
+
+	f := c.Compose(grid.Truecolor)
+	if got, want := cell(t, f, 0, 0), (grid.Cell{Ch: '⠁', Fg: white, Bg: grid.RGB{R: 15, G: 30, B: 100}}); got != want {
+		t.Errorf("dots under a half: %+v (%U), want %+v (%U)", got, got.Ch, want, want.Ch)
+	}
+	if got, want := cell(t, f, 1, 0), (grid.Cell{Ch: '▀', Fg: black, Bg: blue}); got != want {
+		t.Errorf("glyph under a half: %+v, want %+v", got, want)
+	}
+}
+
+func TestOutOfBoundsIsIgnored(t *testing.T) {
+	c := grid.NewCanvas(1, 1)
+	f := c.Layer("f", grid.Field, ' ')
+	d := c.Layer("d", grid.Dots, ' ')
+	g := c.Layer("g", grid.Glyphs, ' ')
+	// Each kind has its own resolution: 1x2 pixels, 2x4 dots, 1x1 glyphs per cell.
+	for _, p := range [][2]int{{-1, 0}, {0, -1}, {1, 0}, {0, 2}} {
+		c.Fill(f, p[0], p[1], red)
+	}
+	for _, p := range [][2]int{{-1, 0}, {0, -1}, {2, 0}, {0, 4}} {
+		c.Dot(d, p[0], p[1], red)
+	}
+	for _, p := range [][2]int{{-1, 0}, {0, -1}, {1, 0}, {0, 1}} {
+		c.Glyph(g, p[0], p[1], 'x', red)
+	}
+	if got := cell(t, c.Compose(grid.Truecolor), 0, 0); got != (grid.Cell{Ch: ' '}) {
+		t.Errorf("painting outside changed the cell: %+v", got)
+	}
+}
+
+func TestMonoShades(t *testing.T) {
+	c := grid.NewCanvas(5, 1)
+	sky := c.Layer("sky", grid.Field, ' ')
+	far := c.Layer("far", grid.Field, '░')
+	wall := c.Layer("wall", grid.Field, '▒')
+	near := c.Layer("near", grid.Field, '▓')
+	stars := c.Layer("stars", grid.Dots, ' ')
+	windows := c.Layer("windows", grid.Glyphs, ' ')
+	fill := func(l grid.Layer, x int, col grid.RGB) { c.Fill(l, x, 0, col); c.Fill(l, x, 1, col) }
+
+	fill(sky, 0, blue)                                          // cell 0: sky only
+	c.Fill(far, 1, 0, blue)                                     // cell 1: far over near
+	c.Fill(near, 1, 1, black)                                   //
+	fill(wall, 2, blue)                                         // cell 2: a lit window
+	c.Glyph(windows, 2, 0, '▪', white)                          //
+	fill(wall, 3, blue)                                         // cell 3: a window like the wall
+	c.Glyph(windows, 3, 0, '▪', grid.RGB{R: 32, G: 62, B: 198}) //
+	fill(sky, 4, blue)                                          // cell 4: a star
+	c.Dot(stars, 8, 0, white)
+
+	f := c.Compose(grid.Mono)
+	if !f.Mono {
+		t.Error("frame not marked mono")
+	}
+	want := []rune{' ', '▓', '▪', '▒', '⠁'}
+	for x, ch := range want {
+		if got := cell(t, f, x, 0); got != (grid.Cell{Ch: ch}) {
+			t.Errorf("cell %d: %+v (%q), want %q with no colours", x, got, got.Ch, ch)
+		}
+	}
+}
+
+func mustPanic(t *testing.T, what string, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil {
+			t.Errorf("%s: no panic", what)
+		}
+	}()
+	f()
+}
+
+func TestLayerDeclaration(t *testing.T) {
+	c := grid.NewCanvas(1, 1)
+	a := c.Layer("far", grid.Field, '░')
+	if b := c.Layer("far", grid.Field, '░'); b != a {
+		t.Error("declaring the same layer again gave a new handle")
+	}
+	if c.Layer("near", grid.Field, '▓') == a {
+		t.Error("two names, one handle")
+	}
+	mustPanic(t, "same name, other kind", func() { c.Layer("far", grid.Dots, '░') })
+	mustPanic(t, "same name, other shade", func() { c.Layer("far", grid.Field, '▒') })
+	mustPanic(t, "unknown shade", func() { c.Layer("odd", grid.Field, 'x') })
+
+	dots := c.Layer("dots", grid.Dots, ' ')
+	glyphs := c.Layer("glyphs", grid.Glyphs, ' ')
+	mustPanic(t, "Fill on a dots layer", func() { c.Fill(dots, 0, 0, red) })
+	mustPanic(t, "Dot on a field layer", func() { c.Dot(a, 0, 0, red) })
+	mustPanic(t, "Glyph on a dots layer", func() { c.Glyph(dots, 0, 0, 'x', red) })
+	mustPanic(t, "Fill on a glyph layer", func() { c.Fill(glyphs, 0, 0, red) })
+}
+
+func TestClear(t *testing.T) {
+	c := grid.NewCanvas(2, 1)
+	wall := c.Layer("wall", grid.Field, '▓')
+	stars := c.Layer("stars", grid.Dots, ' ')
+	windows := c.Layer("windows", grid.Glyphs, ' ')
+	c.Fill(wall, 0, 0, red)
+	c.Dot(stars, 2, 0, white)
+	c.Glyph(windows, 0, 0, '▪', white)
+	c.Clear()
+
+	for _, m := range []grid.Mode{grid.Truecolor, grid.Mono} {
+		f := c.Compose(m)
+		for x := 0; x < 2; x++ {
+			if got := cell(t, f, x, 0); got != (grid.Cell{Ch: ' '}) {
+				t.Errorf("mode %d cell %d after Clear: %+v", m, x, got)
+			}
+		}
+	}
+	if c.Layer("wall", grid.Field, '▓') != wall {
+		t.Error("Clear dropped the declared layers")
+	}
+}
+
+func TestFieldHalves(t *testing.T) {
+	c := grid.NewCanvas(3, 1)
+	sky := c.Layer("sky", grid.Field, ' ')
+	c.Fill(sky, 0, 0, red) // top half of cell 0
+	c.Fill(sky, 0, 1, blue)
+	c.Fill(sky, 1, 0, red) // both halves of cell 1
+	c.Fill(sky, 1, 1, red)
+
+	f := c.Compose(grid.Truecolor)
+	if f.W != 3 || f.H != 1 {
+		t.Fatalf("frame is %dx%d, want 3x1", f.W, f.H)
+	}
+	if got, want := cell(t, f, 0, 0), (grid.Cell{Ch: '▀', Fg: red, Bg: blue}); got != want {
+		t.Errorf("two colours: %+v, want %+v", got, want)
+	}
+	if got, want := cell(t, f, 1, 0), (grid.Cell{Ch: ' ', Fg: red, Bg: red}); got != want {
+		t.Errorf("one colour: %+v, want %+v", got, want)
+	}
+	if got, want := cell(t, f, 2, 0), (grid.Cell{Ch: ' ', Fg: black, Bg: black}); got != want {
+		t.Errorf("unpainted: %+v, want %+v", got, want)
+	}
+}
