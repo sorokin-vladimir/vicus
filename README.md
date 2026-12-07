@@ -2,7 +2,7 @@
 
 Ambient miniature worlds in the terminal. A night city drawn with half-blocks, Braille dots and plain characters, in truecolor, that you can leave running in a terminal window for hours.
 
-![The night city at 23:00](docs/city-night.svg)
+![The night city in Ghostty](docs/city-night.png)
 
 Windows light up on their own evening schedules, a train crosses the viaduct, a plane blinks past, and on some nights there are fireworks. Day and night follow your clock. Small things happen often, large ones rarely, with quiet stretches in between.
 
@@ -79,7 +79,6 @@ mise run dev        # the city with the --dev status line
 mise run fast       # a day in 3 minutes
 mise run check      # vet, lint on every OS, tests, vulnerabilities, spelling, secrets
 mise run capture    # captures/ with noon, dusk and night
-mise run screenshot # docs/city-night.svg
 mise run snapshot   # every release target into dist/, nothing published
 mise run release patch   # promote CHANGELOG.md, commit and tag; pushing the tag releases
 ```
