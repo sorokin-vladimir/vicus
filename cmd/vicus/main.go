@@ -11,9 +11,13 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/sorokin-vladimir/vicus/internal/capture"
+	"github.com/sorokin-vladimir/vicus/internal/clock"
+	"github.com/sorokin-vladimir/vicus/internal/grid"
 	"github.com/sorokin-vladimir/vicus/internal/run"
 	"github.com/sorokin-vladimir/vicus/internal/scene"
 	"github.com/sorokin-vladimir/vicus/internal/term"
+	"github.com/sorokin-vladimir/vicus/scenes/city"
 	"github.com/sorokin-vladimir/vicus/scenes/demo"
 )
 
@@ -22,8 +26,12 @@ var version = "dev"
 
 // builtScenes makes a fresh scene by id; sceneIDs may list ids not built yet.
 var builtScenes = map[string]func() scene.Scene{
+	"city": func() scene.Scene { return city.New() },
 	"demo": func() scene.Scene { return demo.New() },
 }
+
+// The window a capture is rendered in.
+const captureW, captureH = 120, 36
 
 func main() {
 	os.Exit(realMain(os.Args[1:], os.Getenv, os.Stdout, os.Stderr))
@@ -45,20 +53,41 @@ func realMain(args []string, getenv func(string) string, stdout, stderr io.Write
 		_, _ = fmt.Fprintln(stdout, "vicus", version)
 		return 0
 	}
-	if o.Capture != "" {
-		_, _ = fmt.Fprintln(stderr, "vicus: --capture is not wired yet")
-		return 1
-	}
 	build, ok := builtScenes[o.Scene]
 	if !ok {
 		_, _ = fmt.Fprintf(stderr, "vicus: scene %q is not built yet\n", o.Scene)
 		return 1
 	}
-	if err := show(o, build(), stderr); err != nil {
+	if o.Capture != "" {
+		err = captureTo(o, build, stdout)
+	} else {
+		err = show(o, build(), stderr)
+	}
+	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "vicus:", err)
 		return 1
 	}
 	return 0
+}
+
+// captureTo writes the scene at each capture moment into o.Capture and
+// prints the paths.
+func captureTo(o Options, build func() scene.Scene, stdout io.Writer) error {
+	if err := os.MkdirAll(o.Capture, 0o755); err != nil {
+		return err
+	}
+	mode := grid.Truecolor
+	if o.Mono {
+		mode = grid.Mono
+	}
+	for _, m := range capture.Moments {
+		path := filepath.Join(o.Capture, o.Scene+"-"+m.Name+".ans")
+		if err := os.WriteFile(path, capture.Render(build(), captureW, captureH, seedOf(o.Seed), m.Time(), mode), 0o644); err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintln(stdout, path)
+	}
+	return nil
 }
 
 // show runs the scene in the terminal and gives the terminal back on any
@@ -70,7 +99,7 @@ func show(o Options, s scene.Scene, stderr io.Writer) (err error) {
 		FPS:   o.FPS,
 		Mono:  o.Mono,
 		Dev:   o.Dev,
-		Clock: sceneClock(o.Clock, o.DayMinutes, time.Now()),
+		Clock: clock.New(o.Clock, o.DayMinutes, time.Now()),
 	}
 	if o.Dev {
 		path := filepath.Join(os.TempDir(), "vicus.log")

@@ -5,29 +5,40 @@ package demo
 
 import (
 	"github.com/sorokin-vladimir/vicus/internal/grid"
+	"github.com/sorokin-vladimir/vicus/internal/rhythm"
 	"github.com/sorokin-vladimir/vicus/internal/scene"
 )
 
 // windowGlyph is how a window looks; one constant so it is easy to swap.
 const windowGlyph = '▪'
 
-const (
-	birdEvery = 30.0 // seconds between birds
-	birdSpeed = 12.0 // dots per second
-)
+const birdSpeed = 12.0 // dots per second
 
 type house struct{ x, w, h int }
 
 // Scene is the demo scene.
 type Scene struct {
-	w, h   int
-	seed   uint64
-	houses []house
-	birdX  float64 // in dots; negative when no bird is out
+	w, h      int
+	seed      uint64
+	houses    []house
+	birdStart float64 // when the current bird set off; negative for none
+	birdX     float64 // in dots; negative when no bird is out
 }
 
 // New returns the demo scene.
-func New() *Scene { return &Scene{birdX: -1} }
+func New() *Scene { return &Scene{birdStart: -1, birdX: -1} }
+
+// Events: a bird about every 30 seconds.
+func (s *Scene) Events() ([]rhythm.Event, float64) {
+	return []rhythm.Event{{Name: "bird", Size: rhythm.Small, Every: 30}}, 300
+}
+
+// Start sends a bird across.
+func (s *Scene) Start(name string, t scene.Time) {
+	if name == "bird" {
+		s.birdStart = t.Now
+	}
+}
 
 func mix64(x uint64) uint64 {
 	x ^= x >> 30
@@ -57,15 +68,17 @@ func (s *Scene) Layout(w, h int, seed uint64) {
 	}
 }
 
-// Update moves the bird: one crossing every birdEvery seconds.
+// Update moves the bird until it leaves the window.
 func (s *Scene) Update(t scene.Time) {
-	since := t.Now - float64(int(t.Now/birdEvery))*birdEvery
-	x := since * birdSpeed
-	if t.Now < birdEvery || x > float64(s.w*2) {
-		s.birdX = -1
+	s.birdX = -1
+	if s.birdStart < 0 {
 		return
 	}
-	s.birdX = x
+	if x := (t.Now - s.birdStart) * birdSpeed; x <= float64(s.w*2) {
+		s.birdX = x
+		return
+	}
+	s.birdStart = -1
 }
 
 // Moving is true while the bird is out.

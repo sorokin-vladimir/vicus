@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sorokin-vladimir/vicus/internal/clock"
 )
 
 // env builds a getenv over a map, with XDG_CONFIG_HOME pointing at dir so the
@@ -51,7 +53,7 @@ func TestDefaultsWithoutConfigFile(t *testing.T) {
 	if o.Scene != "city" || o.Time != "real" || o.DayMinutes != 24 || o.FPS != 15 || o.Seed != 0 || o.Mono {
 		t.Errorf("defaults = %+v", o)
 	}
-	if o.Clock != (ClockSpec{Mode: ClockReal}) {
+	if o.Clock != (clock.Spec{Mode: clock.Real}) {
 		t.Errorf("clock = %+v, want real", o.Clock)
 	}
 }
@@ -131,13 +133,13 @@ func TestExplicitConfigPath(t *testing.T) {
 }
 
 func TestTimeSpec(t *testing.T) {
-	good := map[string]ClockSpec{
-		"real":  {Mode: ClockReal},
-		"fast":  {Mode: ClockFast},
-		"18:30": {Mode: ClockFixed, Hour: 18.5},
-		"07:00": {Mode: ClockFixed, Hour: 7},
-		"7":     {Mode: ClockFixed, Hour: 7},
-		"0:15":  {Mode: ClockFixed, Hour: 0.25},
+	good := map[string]clock.Spec{
+		"real":  {Mode: clock.Real},
+		"fast":  {Mode: clock.Fast},
+		"18:30": {Mode: clock.Fixed, Hour: 18.5},
+		"07:00": {Mode: clock.Fixed, Hour: 7},
+		"7":     {Mode: clock.Fixed, Hour: 7},
+		"0:15":  {Mode: clock.Fixed, Hour: 0.25},
 	}
 	for in, want := range good {
 		o, err := load(t, env(t.TempDir()), "--time", in)
@@ -206,6 +208,24 @@ func TestDefaultConfigPath(t *testing.T) {
 	}
 	if got, want := defaultConfigPath("windows", appdata), filepath.Join(`C:\Users\u\AppData\Roaming`, "vicus", "vicus.toml"); got != want {
 		t.Errorf("windows: %q, want %q", got, want)
+	}
+}
+
+func TestCapture(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "captures")
+	var out, errOut strings.Builder
+	if code := realMain([]string{"--capture", dir, "--seed", "42"}, env(t.TempDir()), &out, &errOut); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut.String())
+	}
+	for _, name := range []string{"city-noon.ans", "city-dusk.ans", "city-night.ans"} {
+		path := filepath.Join(dir, name)
+		b, err := os.ReadFile(path)
+		if err != nil || len(b) == 0 {
+			t.Errorf("%s: %v, %d bytes", name, err, len(b))
+		}
+		if !strings.Contains(out.String(), path) {
+			t.Errorf("stdout does not name %s", path)
+		}
 	}
 }
 

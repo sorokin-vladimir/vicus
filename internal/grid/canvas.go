@@ -61,7 +61,13 @@ type Canvas struct {
 	dotFg  []RGB   // w x h
 	glyph  []rune  // w x h, 0 for none
 	glyFg  []RGB   // w x h
+	dotOf  []uint8 // w x h: the layer of the cell's last dot
+	glyOf  []uint8 // w x h: the layer of the cell's glyph
 }
+
+// NoMono, as a dots or glyphs layer's shade, keeps the layer out of mono
+// frames: its cells show what lies under it.
+const NoMono rune = 0
 
 // dotBit maps a dot's column and row in its cell to its Braille bit.
 var dotBit = [2][4]uint8{{0x01, 0x02, 0x04, 0x40}, {0x08, 0x10, 0x20, 0x80}}
@@ -81,6 +87,8 @@ func NewCanvas(w, h int) *Canvas {
 		dotFg:  make([]RGB, w*h),
 		glyph:  make([]rune, w*h),
 		glyFg:  make([]RGB, w*h),
+		dotOf:  make([]uint8, w*h),
+		glyOf:  make([]uint8, w*h),
 	}
 }
 
@@ -93,19 +101,25 @@ func (c *Canvas) Glyph(l Layer, x, y int, ch rune, col RGB) {
 	i := y*c.w + x
 	c.glyph[i] = ch
 	c.glyFg[i] = col
+	c.glyOf[i] = l.id
 	c.dots[i] = 0
 }
 
 // Dot sets the Braille dot dx, dy (2 x 4 dots per cell). A cell has one dot
-// colour: the last dot set in it decides.
+// colour, the last dot's, and one dots layer: dots of a later layer replace
+// those of an earlier one, dots of the same layer add up.
 func (c *Canvas) Dot(l Layer, dx, dy int, col RGB) {
 	c.need(l, Dots)
 	if dx < 0 || dy < 0 || dx >= c.w*2 || dy >= c.h*4 {
 		return
 	}
 	i := (dy/4)*c.w + dx/2
+	if c.dots[i] != 0 && c.dotOf[i] != l.id {
+		c.dots[i] = 0 // a cell has one colour, so one layer: the later takes it
+	}
 	c.dots[i] |= dotBit[dx%2][dy%4]
 	c.dotFg[i] = col
+	c.dotOf[i] = l.id
 	c.glyph[i] = 0
 }
 
@@ -114,10 +128,15 @@ func (c *Canvas) Width() int  { return c.w }
 func (c *Canvas) Height() int { return c.h }
 
 // Layer declares a layer, or returns the one already declared under name.
-// The mono shade is one of ' ', '░', '▒', '▓', '█'. Declaring a name again
+// The mono shade is one of ' ', '░', '▒', '▓', '█', or NoMono for a dots or
+// glyphs layer that mono frames leave out. Declaring a name again
 // with another kind or shade is a bug in the scene and panics.
 func (c *Canvas) Layer(name string, kind Kind, shade rune) Layer {
-	if !slices.Contains(shades, shade) {
+	if shade == NoMono {
+		if kind == Field {
+			panic(fmt.Sprintf("grid: layer %q: a field layer always shows in mono", name))
+		}
+	} else if !slices.Contains(shades, shade) {
 		panic(fmt.Sprintf("grid: layer %q: shade %q is not one of %q", name, shade, string(shades)))
 	}
 	for i, l := range c.layers {
@@ -187,14 +206,20 @@ func density(shade rune) int {
 // monoCell draws cell i without colour: glyphs that stand out, dots as they
 // are, and otherwise the shade of the cell's denser half (ADR 0004).
 func (c *Canvas) monoCell(i, top, bot int) Cell {
-	if g := c.glyph[i]; g != 0 && math.Abs(c.glyFg[i].Lightness()-avg(c.field[top], c.field[bot]).Lightness()) > glyphContrast {
+	if g := c.glyph[i]; g != 0 && c.layers[c.glyOf[i]].shade != NoMono &&
+		math.Abs(c.glyFg[i].Lightness()-avg(c.field[top], c.field[bot]).Lightness()) > glyphContrast {
 		return Cell{Ch: g}
 	}
-	if d := c.dots[i]; d != 0 {
+	if d := c.dots[i]; d != 0 && c.layers[c.dotOf[i]].shade != NoMono {
 		return Cell{Ch: rune(0x2800 + int(d))}
 	}
 	st, sb := c.layers[c.owner[top]].shade, c.layers[c.owner[bot]].shade
-	if density(sb) > density(st) {
+	switch {
+	case st == '█' && sb == ' ': // keep the half-block's shape
+		return Cell{Ch: '▀'}
+	case st == ' ' && sb == '█':
+		return Cell{Ch: '▄'}
+	case density(sb) > density(st):
 		return Cell{Ch: sb}
 	}
 	return Cell{Ch: st}

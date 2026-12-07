@@ -4,13 +4,14 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"math"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/sorokin-vladimir/vicus/internal/clock"
 	"github.com/sorokin-vladimir/vicus/internal/grid"
+	"github.com/sorokin-vladimir/vicus/internal/rhythm"
 	"github.com/sorokin-vladimir/vicus/internal/scene"
 	"github.com/sorokin-vladimir/vicus/internal/term"
 )
@@ -24,9 +25,6 @@ const (
 	MinH = 20
 )
 
-// Clock gives the scene clock's hour and daylight at a moment.
-type Clock func(now time.Time) (hour, daylight float64)
-
 // Config is what the loop runs.
 type Config struct {
 	Scene scene.Scene
@@ -34,7 +32,7 @@ type Config struct {
 	FPS   int
 	Mono  bool
 	Dev   bool // status line and debug keys
-	Clock Clock
+	Clock *clock.Clock
 	Log   *log.Logger
 }
 
@@ -48,6 +46,12 @@ func Loop(t *term.Terminal, c Config) error {
 	defer signal.Stop(sigs)
 
 	l := &loop{cfg: c, writer: term.NewWriter(t.Out()), sched: NewSchedule(TickHz, c.FPS), start: time.Now()}
+	if ev, ok := c.Scene.(scene.Eventful); ok {
+		events, quiet := ev.Events()
+		l.events, l.rhythm = ev, rhythm.New(c.Seed, events, quiet)
+	} else {
+		l.rhythm = rhythm.New(c.Seed, nil, 0)
+	}
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 	dirty := true
@@ -56,7 +60,7 @@ func Loop(t *term.Terminal, c Config) error {
 		case <-sigs:
 			return nil
 		case k := <-t.Keys():
-			if l.key(k) {
+			if l.key(k, time.Now()) {
 				return nil
 			}
 			dirty = true
@@ -82,24 +86,36 @@ func Loop(t *term.Terminal, c Config) error {
 }
 
 type loop struct {
-	cfg    Config
-	writer *term.Writer
-	sched  *Schedule
-	start  time.Time
-	canvas *grid.Canvas
-	w, h   int
-	mono   bool
-	stats  stats
+	cfg     Config
+	writer  *term.Writer
+	sched   *Schedule
+	start   time.Time
+	canvas  *grid.Canvas
+	w, h    int
+	mono    bool
+	stats   stats
+	rhythm  *rhythm.Rhythm
+	events  scene.Eventful // nil for a scene without events
+	pending []rhythm.Start // triggered by a key, started at the next wake
 }
 
 // key handles one key and reports whether to quit.
-func (l *loop) key(k byte) bool {
+func (l *loop) key(k byte, now time.Time) bool {
 	switch k {
 	case 'q', 3: // q, Ctrl+C in raw mode
 		return true
+	case ' ':
+		l.cfg.Clock.TogglePause(now)
 	case 'm':
 		if l.cfg.Dev {
 			l.mono = !l.mono
+		}
+	case 'e':
+		if l.cfg.Dev {
+			if s := l.rhythm.Trigger(now.Sub(l.start).Seconds()); s.Name != "" {
+				l.pending = append(l.pending, s)
+				l.cfg.Log.Printf("triggered %s", s.Name)
+			}
 		}
 	}
 	return false
@@ -130,11 +146,19 @@ func (l *loop) resize(w, h int) bool {
 func (l *loop) wake(now time.Time, dirty bool) (time.Time, error) {
 	since := now.Sub(l.start).Seconds()
 	mono := l.cfg.Mono != l.mono
-	p := l.sched.Plan(since, l.cfg.Scene.Moving(), dirty, math.MaxFloat64)
+	hour := l.cfg.Clock.Hour(now)
+	starts := l.pending
+	starts = append(starts, l.rhythm.Due(since, hour)...)
+	l.pending = nil
+	moving := l.cfg.Scene.Moving() || len(starts) > 0
+	p := l.sched.Plan(since, moving, dirty, l.rhythm.Next())
 	next := l.start.Add(time.Duration(p.Wake * float64(time.Second)))
-	hour, day := l.cfg.Clock(now)
-	t := scene.Time{Hour: hour, Daylight: day, Tick: p.Tick, Now: since}
+	t := scene.Time{Hour: hour, Daylight: clock.Daylight(hour), Tick: p.Tick, Now: since}
 	if l.canvas.Width() > 0 {
+		for _, s := range starts {
+			l.events.Start(s.Name, t)
+			l.cfg.Log.Printf("event %s due at %.1f, started at %.1f", s.Name, s.At, since)
+		}
 		l.cfg.Scene.Update(t)
 	}
 	if !p.Draw {
@@ -171,8 +195,12 @@ func (l *loop) withStatus(f grid.Frame, hour, since float64) grid.Frame {
 	if l.cfg.Scene.Moving() {
 		moving = "moving"
 	}
-	text := fmt.Sprintf(" %02d:%02d | %s | %.1f redraws/s | %.0f cells | %.1f KB/s | m mono, q quit ",
-		hh, mm, moving, l.stats.redraws, l.stats.cells, l.stats.kbps)
+	paused := ""
+	if l.cfg.Clock.Paused() {
+		paused = " paused"
+	}
+	text := fmt.Sprintf(" %02d:%02d%s | %s | %.1f redraws/s | %.0f cells | %.1f KB/s | space pause, e event, m mono, q quit ",
+		hh, mm, paused, moving, l.stats.redraws, l.stats.cells, l.stats.kbps)
 	cells := make([]grid.Cell, len(f.Cells)+f.W)
 	copy(cells, f.Cells)
 	putText(cells[len(f.Cells):], text, f.Mono)

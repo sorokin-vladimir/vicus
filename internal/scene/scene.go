@@ -2,7 +2,10 @@
 // until a third scene exists.
 package scene
 
-import "github.com/sorokin-vladimir/vicus/internal/grid"
+import (
+	"github.com/sorokin-vladimir/vicus/internal/grid"
+	"github.com/sorokin-vladimir/vicus/internal/rhythm"
+)
 
 // Time is what a scene is told about time on every update and draw.
 type Time struct {
@@ -23,4 +26,14 @@ type Scene interface {
 	Draw(c *grid.Canvas, t Time)
 	// Moving reports whether something needs the full frame rate now.
 	Moving() bool
+}
+
+// Eventful is a scene with ambient events. The core schedules them; the
+// scene only declares them and plays each one when told.
+type Eventful interface {
+	// Events lists the scene's events and its quiet window in seconds: the
+	// least time between two large events.
+	Events() (events []rhythm.Event, quiet float64)
+	// Start begins the event called name at t.
+	Start(name string, t Time)
 }

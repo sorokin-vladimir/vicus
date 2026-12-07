@@ -40,6 +40,23 @@ func TestDotsOverField(t *testing.T) {
 	}
 }
 
+func TestLaterDotsLayerTakesTheCell(t *testing.T) {
+	c := grid.NewCanvas(1, 1)
+	far := c.Layer("far-windows", grid.Dots, ' ')
+	train := c.Layer("train", grid.Dots, ' ')
+	c.Dot(far, 0, 0, red) // dot 1
+	c.Dot(far, 1, 0, red) // dot 4: the same layer adds up
+	if got := cell(t, c.Compose(grid.Truecolor), 0, 0).Ch; got != '⠉' {
+		t.Fatalf("one layer: %q (%U), want dots 1 and 4", got, got)
+	}
+	// A later layer covers the cell: the far windows do not show through the
+	// train, nor take its colour.
+	c.Dot(train, 0, 3, white) // dot 7
+	if got, want := cell(t, c.Compose(grid.Truecolor), 0, 0), (grid.Cell{Ch: '⡀', Fg: white}); got != want {
+		t.Errorf("later layer: %+v (%U), want only its own dot 7 in white", got, got.Ch)
+	}
+}
+
 func TestGlyphOverDots(t *testing.T) {
 	c := grid.NewCanvas(1, 1)
 	wall := c.Layer("wall", grid.Field, '▓')
@@ -135,6 +152,52 @@ func TestMonoShades(t *testing.T) {
 			t.Errorf("cell %d: %+v (%q), want %q with no colours", x, got, got.Ch, ch)
 		}
 	}
+}
+
+func TestMonoHalfBlocks(t *testing.T) {
+	c := grid.NewCanvas(4, 1)
+	sky := c.Layer("sky", grid.Field, ' ')
+	solid := c.Layer("lit", grid.Field, '█')
+	far := c.Layer("far", grid.Field, '░')
+	c.Fill(sky, 0, 1, blue) // cell 0: solid over empty
+	c.Fill(solid, 0, 0, white)
+	c.Fill(solid, 1, 1, white) // cell 1: empty over solid
+	c.Fill(sky, 1, 0, blue)
+	c.Fill(solid, 2, 0, white) // cell 2: solid over a shade: the denser wins
+	c.Fill(far, 2, 1, blue)
+	c.Fill(solid, 3, 0, white) // cell 3: solid both halves
+	c.Fill(solid, 3, 1, white)
+
+	f := c.Compose(grid.Mono)
+	for x, want := range []rune{'▀', '▄', '█', '█'} {
+		if got := cell(t, f, x, 0).Ch; got != want {
+			t.Errorf("cell %d: %q, want %q", x, got, want)
+		}
+	}
+}
+
+func TestLayerHiddenInMono(t *testing.T) {
+	c := grid.NewCanvas(2, 1)
+	far := c.Layer("far", grid.Field, '░')
+	lights := c.Layer("far-lights", grid.Dots, grid.NoMono)
+	signs := c.Layer("signs", grid.Glyphs, grid.NoMono)
+	for x := 0; x < 2; x++ {
+		c.Fill(far, x, 0, blue)
+		c.Fill(far, x, 1, blue)
+	}
+	c.Dot(lights, 0, 0, white)
+	c.Glyph(signs, 1, 0, '+', white)
+
+	if got := cell(t, c.Compose(grid.Truecolor), 0, 0).Ch; got != '⠁' {
+		t.Errorf("truecolor: %q, the hidden-in-mono dots should show", got)
+	}
+	mono := c.Compose(grid.Mono)
+	for x := 0; x < 2; x++ {
+		if got := cell(t, mono, x, 0).Ch; got != '░' {
+			t.Errorf("mono cell %d: %q, want the field's shade under the hidden layer", x, got)
+		}
+	}
+	mustPanic(t, "a field layer cannot hide in mono", func() { c.Layer("odd", grid.Field, grid.NoMono) })
 }
 
 func mustPanic(t *testing.T, what string, f func()) {

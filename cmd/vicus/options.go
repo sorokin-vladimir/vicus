@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/sorokin-vladimir/vicus/internal/clock"
 )
 
 // Options is what vicus runs with. Each source overrides the one before it:
@@ -31,22 +33,7 @@ type Options struct {
 	Version bool   `toml:"-"`
 	Config  string `toml:"-"` // the config file that was looked for, read or not
 
-	Clock ClockSpec `toml:"-"` // Time, parsed
-}
-
-// ClockMode says where the scene clock takes its hour from.
-type ClockMode int
-
-const (
-	ClockReal  ClockMode = iota // the local time
-	ClockFast                   // an accelerated day, DayMinutes long
-	ClockFixed                  // one hour that does not move
-)
-
-// ClockSpec is a parsed --time value.
-type ClockSpec struct {
-	Mode ClockMode
-	Hour float64 // only for ClockFixed
+	Clock clock.Spec `toml:"-"` // Time, parsed
 }
 
 // sceneIDs lists the scenes a user can ask for.
@@ -175,24 +162,24 @@ func defaultConfigPath(goos string, getenv func(string) string) string {
 	return ""
 }
 
-func parseTime(s string) (ClockSpec, error) {
+func parseTime(s string) (clock.Spec, error) {
 	switch s {
 	case "real":
-		return ClockSpec{Mode: ClockReal}, nil
+		return clock.Spec{Mode: clock.Real}, nil
 	case "fast":
-		return ClockSpec{Mode: ClockFast}, nil
+		return clock.Spec{Mode: clock.Fast}, nil
 	}
 	bad := fmt.Errorf("time must be real, fast or an hour HH[:MM], got %q", s)
 	hh, mm, hasMinutes := strings.Cut(s, ":")
 	h, err := strconv.Atoi(hh)
 	if err != nil || h < 0 || h > 23 {
-		return ClockSpec{}, bad
+		return clock.Spec{}, bad
 	}
 	m := 0
 	if hasMinutes {
 		if m, err = strconv.Atoi(mm); err != nil || m < 0 || m > 59 {
-			return ClockSpec{}, bad
+			return clock.Spec{}, bad
 		}
 	}
-	return ClockSpec{Mode: ClockFixed, Hour: float64(h) + float64(m)/60}, nil
+	return clock.Spec{Mode: clock.Fixed, Hour: float64(h) + float64(m)/60}, nil
 }

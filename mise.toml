@@ -7,14 +7,21 @@ lefthook = "2.2.4"
 "aqua:betterleaks/betterleaks" = "1.10.1"
 "aqua:crate-ci/typos" = "1.52.2"
 
-# The demo scene until the city is ported.
 [tasks.dev]
-description = "Run vicus on the real clock with the dev status line"
-run = "go run ./cmd/vicus --scene demo --dev"
+description = "Run the city on the real clock with the dev status line"
+run = "go run ./cmd/vicus --dev"
 
 [tasks.fast]
-description = "Run vicus with a whole day in 3 minutes"
-run = "go run ./cmd/vicus --scene demo --dev --time fast --day-minutes 3"
+description = "Run the city with a whole day in 3 minutes"
+run = "go run ./cmd/vicus --dev --time fast --day-minutes 3"
+
+[tasks.demo]
+description = "Run the demo scene, the reference for checking the core"
+run = "go run ./cmd/vicus --scene demo --dev"
+
+[tasks.capture]
+description = "Write noon, dusk and night captures of the city into captures/"
+run = "go run ./cmd/vicus --capture captures"
 
 [tasks.build]
 description = "Build the binary into bin/"

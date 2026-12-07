@@ -72,6 +72,100 @@ func TestFullRedraws(t *testing.T) {
 	}
 }
 
+// screen is a tiny terminal: it understands cursor moves, truecolor SGR and
+// reset, and the synchronized-output brackets, enough to replay a writer.
+type screen struct {
+	w, h   int
+	cells  []grid.Cell
+	x, y   int
+	fg, bg grid.RGB
+}
+
+func (s *screen) apply(t *testing.T, b []byte) {
+	t.Helper()
+	rs := []rune(string(b))
+	for i := 0; i < len(rs); i++ {
+		if rs[i] != 0x1b {
+			if s.y < s.h && s.x < s.w {
+				c := grid.Cell{Ch: rs[i], Fg: s.fg, Bg: s.bg}
+				if c.Ch == ' ' {
+					c.Fg = grid.RGB{} // a space shows no foreground
+				}
+				s.cells[s.y*s.w+s.x] = c
+			}
+			s.x++
+			continue
+		}
+		j := i + 2                            // after ESC [
+		for j < len(rs) && !isLetter(rs[j]) { // a CSI sequence ends with a letter
+			j++
+		}
+		params, final := string(rs[i+2:j]), rs[j]
+		var n []int
+		for _, p := range bytes.Split([]byte(params), []byte(";")) {
+			v := 0
+			for _, d := range p {
+				if d >= '0' && d <= '9' {
+					v = v*10 + int(d-'0')
+				}
+			}
+			n = append(n, v)
+		}
+		switch {
+		case final == 'H':
+			s.y, s.x = n[0]-1, n[1]-1
+		case final == 'm' && n[0] == 0:
+			s.fg, s.bg = grid.RGB{}, grid.RGB{}
+		case final == 'm' && n[0] == 38:
+			s.fg = grid.RGB{R: uint8(n[2]), G: uint8(n[3]), B: uint8(n[4])}
+		case final == 'm' && n[0] == 48:
+			s.bg = grid.RGB{R: uint8(n[2]), G: uint8(n[3]), B: uint8(n[4])}
+		case final == 'h' || final == 'l': // synchronized output
+		default:
+			t.Fatalf("unexpected sequence %q", string(rs[i:j+1]))
+		}
+		i = j
+	}
+}
+
+func isLetter(r rune) bool { return (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') }
+
+// shows reports whether the screen shows f, comparing foregrounds only where
+// a character is drawn.
+func (s *screen) shows(f grid.Frame) bool {
+	for i, c := range f.Cells {
+		want := c
+		if f.Mono {
+			want.Fg, want.Bg = s.cells[i].Fg, s.cells[i].Bg
+		}
+		if want.Ch == ' ' {
+			want.Fg = grid.RGB{}
+		}
+		if s.cells[i] != want {
+			return false
+		}
+	}
+	return true
+}
+
+func TestModeSwitchesKeepTheScreenRight(t *testing.T) {
+	var out bytes.Buffer
+	w := term.NewWriter(&out)
+	scr := &screen{w: 3, h: 2, cells: make([]grid.Cell, 6)}
+	green := grid.RGB{G: 200}
+	colour := frame(3, 2,
+		grid.Cell{Ch: '▀', Fg: red, Bg: blue}, grid.Cell{Ch: ' ', Fg: blue, Bg: blue}, grid.Cell{Ch: '▀', Fg: green, Bg: red},
+		grid.Cell{Ch: 'x', Fg: red, Bg: green}, grid.Cell{Ch: '▀', Fg: blue, Bg: red}, grid.Cell{Ch: ' ', Fg: red, Bg: red})
+	mono := grid.Frame{W: 3, H: 2, Mono: true, Cells: []grid.Cell{{Ch: '▓'}, {Ch: ' '}, {Ch: '▀'}, {Ch: 'x'}, {Ch: '░'}, {Ch: ' '}}}
+
+	for i, f := range []grid.Frame{colour, mono, colour, mono, colour} {
+		scr.apply(t, []byte(write(t, w, &out, f)))
+		if !scr.shows(f) {
+			t.Fatalf("after frame %d (mono %v) the screen shows %+v, want %+v", i, f.Mono, scr.cells, f.Cells)
+		}
+	}
+}
+
 func TestFirstFrameThenNothing(t *testing.T) {
 	var out bytes.Buffer
 	w := term.NewWriter(&out)
