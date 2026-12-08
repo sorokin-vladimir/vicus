@@ -10,6 +10,11 @@ e.g. `## [0.2.0] - 2026-12-20 — The train window`.
 
 ## [Unreleased]
 
+### Fixed
+
+- `brew install sorokin-vladimir/tap/vicus` works: the Homebrew formula was
+  not published for the earlier releases.
+
 ## [0.1.2] - 2026-12-08
 
 ### Added
