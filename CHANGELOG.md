@@ -10,6 +10,8 @@ e.g. `## [0.2.0] - 2026-12-20 — The train window`.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-08
+
 ### Added
 
 - By day the plane is a small silhouette instead of a dot, and in a clear
