@@ -64,10 +64,11 @@ type train struct {
 }
 
 type plane struct {
-	on  bool
-	t0  float64
-	dir int
-	y   int
+	on    bool
+	t0    float64
+	dir   int
+	y     int
+	trail bool // leaves a contrail, which outlives the plane
 }
 
 type burst struct {
@@ -124,7 +125,7 @@ func (s *Scene) Start(name string, t scene.Time) {
 	case "train":
 		s.train = train{on: true, t0: t.Now, dir: side(s.seed, k, 1), length: carLen * (3 + int(unit(s.seed, k, 2)*4))}
 	case "plane":
-		s.plane = plane{on: true, t0: t.Now, dir: side(s.seed, k, 3), y: 1 + int(unit(s.seed, k, 4)*float64(s.h)*0.2)}
+		s.plane = plane{on: true, t0: t.Now, dir: side(s.seed, k, 3), y: 1 + int(unit(s.seed, k, 4)*float64(s.h)*0.2), trail: contrailWeather(t)}
 	case "fireworks":
 		n := 3 + int(unit(s.seed, k, 5)*4)
 		for i := 0; i < n; i++ {
@@ -142,6 +143,11 @@ func (s *Scene) Start(name string, t scene.Time) {
 	}
 }
 
+// Plays: every event but lightning, which needs a storm.
+func (s *Scene) Plays(name string) bool {
+	return name != "lightning" || s.weather.Storm()
+}
+
 // Update ends events that have left the window.
 func (s *Scene) Update(t scene.Time) {
 	s.weather = t.Weather
@@ -152,7 +158,7 @@ func (s *Scene) Update(t scene.Time) {
 		}
 	}
 	if s.plane.on {
-		if x := s.planeX(t.Now); x < -2 || x > float64(s.w+2) {
+		if x := s.planeX(t.Now); x < -4 || x > float64(s.w+4) { // the day silhouette is three cells long
 			s.plane.on = false
 		}
 	}

@@ -32,19 +32,34 @@ var bird = rhythm.Event{Name: "bird", Size: rhythm.Small, Every: 30}
 func TestTrigger(t *testing.T) {
 	night := rhythm.Event{Name: "fireworks", Size: rhythm.Large, Every: 600, From: 21, To: 1}
 	r := rhythm.New(7, []rhythm.Event{bird, night}, 300)
-	if got := r.Trigger(10); got != (rhythm.Start{Name: "bird", At: 10}) {
+	any := func(string) bool { return true }
+	if got := r.Trigger(10, any); got != (rhythm.Start{Name: "bird", At: 10}) {
 		t.Errorf("first trigger: %+v, want the bird (due soonest) at 10", got)
 	}
 	if n := r.Next(); n <= 10 {
 		t.Errorf("after a trigger the bird is due again at %.1f, want after 10", n)
 	}
-	if got := r.Trigger(11); got.Name != "bird" {
+	if got := r.Trigger(11, any); got.Name != "bird" {
 		t.Errorf("second trigger: %+v", got)
 	}
 
 	empty := rhythm.New(7, nil, 300)
-	if got := empty.Trigger(5); got != (rhythm.Start{}) {
+	if got := empty.Trigger(5, any); got != (rhythm.Start{}) {
 		t.Errorf("a scene with no events: %+v, want nothing", got)
+	}
+}
+
+// A trigger passes over events the scene would not play now, such as
+// lightning outside a storm.
+func TestTriggerSkipsUnplayable(t *testing.T) {
+	night := rhythm.Event{Name: "fireworks", Size: rhythm.Large, Every: 600, From: 21, To: 1}
+	r := rhythm.New(7, []rhythm.Event{bird, night}, 300)
+	noBirds := func(name string) bool { return name != "bird" }
+	if got := r.Trigger(10, noBirds); got.Name != "fireworks" {
+		t.Errorf("trigger with birds unplayable: %+v, want the fireworks", got)
+	}
+	if got := r.Trigger(11, func(string) bool { return false }); got != (rhythm.Start{}) {
+		t.Errorf("trigger with nothing playable: %+v, want nothing", got)
 	}
 }
 

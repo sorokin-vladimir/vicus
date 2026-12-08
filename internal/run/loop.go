@@ -139,8 +139,8 @@ func (l *loop) key(k byte, now time.Time) bool {
 			l.cfg.Log.Printf("weather %s", l.weatherName())
 		}
 	case 'e':
-		if l.cfg.Dev {
-			if s := l.rhythm.Trigger(now.Sub(l.start).Seconds()); s.Name != "" {
+		if l.cfg.Dev && l.events != nil {
+			if s := l.rhythm.Trigger(now.Sub(l.start).Seconds(), l.events.Plays); s.Name != "" {
 				l.pending = append(l.pending, s)
 				l.cfg.Log.Printf("triggered %s", s.Name)
 			}

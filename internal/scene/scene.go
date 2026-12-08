@@ -41,4 +41,8 @@ type Eventful interface {
 	Events() (events []rhythm.Event, quiet float64)
 	// Start begins the event called name at t.
 	Start(name string, t Time)
+	// Plays reports whether the scene would play the event called name as
+	// of its last update; --dev triggers only those. Lightning outside a
+	// storm, say, is due on schedule but not played.
+	Plays(name string) bool
 }

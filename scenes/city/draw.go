@@ -183,22 +183,6 @@ func (s *Scene) drawFireworks(c *grid.Canvas, lk *look) {
 	}
 }
 
-func (s *Scene) drawPlane(c *grid.Canvas, lk *look) {
-	if !s.plane.on {
-		return
-	}
-	glyphs := c.Layer("plane", grid.Glyphs, ' ')
-	x := int(s.planeX(lk.t.Now))
-	switch {
-	case lk.t.Daylight > 0.5:
-		c.Glyph(glyphs, x, s.plane.y, '·', grid.Mix(lk.pal.skyTop, grid.RGB{R: 40, G: 40, B: 50}, 0.7))
-	case math.Mod(lk.t.Now*0.8, 1) < 0.12: // the white strobe
-		c.Glyph(glyphs, x, s.plane.y, '•', planeWhite)
-	default:
-		c.Glyph(glyphs, x, s.plane.y, '·', planeRed)
-	}
-}
-
 func (s *Scene) drawBuilding(c *grid.Canvas, lk *look, l, windows grid.Layer, ri int, bi uint64, b building) {
 	ph := s.h * 2
 	top := ph - int(b.h*float64(ph))

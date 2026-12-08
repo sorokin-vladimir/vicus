@@ -96,10 +96,15 @@ func (r *Rhythm) Due(now, hour float64) []Start {
 	}
 }
 
-// Trigger starts the soonest event at now, past quiet windows and clock
-// windows, for --dev. It returns the zero Start when there are no events.
-func (r *Rhythm) Trigger(now float64) Start {
-	s := r.soonest(math.MaxFloat64)
+// Trigger starts the soonest event the scene plays now, past quiet windows
+// and clock windows, for --dev. It returns the zero Start when there is none.
+func (r *Rhythm) Trigger(now float64, plays func(name string) bool) Start {
+	var s *slot
+	for i := range r.slots {
+		if c := &r.slots[i]; plays(c.ev.Name) && (s == nil || c.next < s.next) {
+			s = c
+		}
+	}
 	if s == nil {
 		return Start{}
 	}
