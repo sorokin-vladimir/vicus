@@ -4,6 +4,8 @@
 package city
 
 import (
+	"math"
+
 	"github.com/sorokin-vladimir/vicus/internal/rhythm"
 	"github.com/sorokin-vladimir/vicus/internal/scene"
 	"github.com/sorokin-vladimir/vicus/internal/weather"
@@ -86,8 +88,12 @@ type Scene struct {
 	plane  plane
 	bursts []burst
 	strike strike
-	// weather as of the last update, for FPS: rain and snow need frames.
+	flock  flock
+	murmur murmuration
+	// weather and date as of the last update, for FPS (rain and snow need
+	// frames) and Plays (birds and murmurations depend on them).
 	weather weather.Weather
+	days    float64
 }
 
 // New returns the city.
@@ -108,13 +114,16 @@ func (s *Scene) Layout(w, h int, seed uint64) {
 	}
 }
 
-// Events: a train and a plane now and then, fireworks on some nights.
+// Events: a train and a plane now and then, fireworks on some nights, flocks
+// of birds by day, lightning in a storm.
 func (s *Scene) Events() ([]rhythm.Event, float64) {
 	return []rhythm.Event{
 		{Name: "train", Size: rhythm.Large, Every: 240},
 		{Name: "plane", Size: rhythm.Large, Every: 330},
 		{Name: "fireworks", Size: rhythm.Large, Every: 1800, From: 21, To: 1},
 		{Name: "lightning", Size: rhythm.Small, Every: lightningEvery}, // only in a storm
+		{Name: "birds", Size: rhythm.Small, Every: birdsEvery, From: 7, To: 18},
+		{Name: "murmuration", Size: rhythm.Large, Every: murmurEvery, From: 15, To: 19}, // autumn and winter dusk
 	}, quietWindow
 }
 
@@ -140,17 +149,30 @@ func (s *Scene) Start(name string, t scene.Time) {
 		}
 	case "lightning":
 		s.startLightning(t, k)
+	case "birds":
+		s.startBirds(t, k)
+	case "murmuration":
+		s.startMurmuration(t, k)
 	}
 }
 
-// Plays: every event but lightning, which needs a storm.
+// Plays: every event but lightning, which needs a storm, and birds, which
+// stay in out of rain, snow and fog; a murmuration also needs its season.
 func (s *Scene) Plays(name string) bool {
-	return name != "lightning" || s.weather.Storm()
+	switch name {
+	case "lightning":
+		return s.weather.Storm()
+	case "birds":
+		return birdWeather(s.weather)
+	case "murmuration":
+		return birdWeather(s.weather) && murmurSeason(s.days)
+	}
+	return true
 }
 
 // Update ends events that have left the window.
 func (s *Scene) Update(t scene.Time) {
-	s.weather = t.Weather
+	s.weather, s.days = t.Weather, t.Days
 	if s.train.on {
 		tail := s.trainHead(t.Now) - float64(s.train.dir*s.train.length)
 		if (s.train.dir > 0 && tail > float64(s.w*2)) || (s.train.dir < 0 && tail < 0) {
@@ -165,6 +187,7 @@ func (s *Scene) Update(t scene.Time) {
 	if s.strike.on && t.Now-s.strike.t0 > s.strikeLife() {
 		s.strike.on = false
 	}
+	s.updateBirds(t.Now)
 	live := s.bursts[:0]
 	for _, b := range s.bursts {
 		if t.Now < b.t0+burstLife {
@@ -175,19 +198,26 @@ func (s *Scene) Update(t scene.Time) {
 }
 
 // FPS asks for the full frame rate while a train, a plane, fireworks or a
-// lightning strike are out, a few frames for falling rain or snow, and rests
-// otherwise.
+// lightning strike are out, a few frames for a flock of birds or for falling
+// rain or snow, and rests otherwise.
 func (s *Scene) FPS() float64 {
 	if s.train.on || s.plane.on || len(s.bursts) > 0 || s.strike.on {
 		return fullFPS
 	}
+	fps := 0.0
+	if s.flock.on {
+		fps = birdFPS
+	}
+	if s.murmur.on {
+		fps = math.Max(fps, murmurFPS)
+	}
 	if raining(s.weather) {
-		return rainFPS
+		fps = math.Max(fps, rainFPS)
 	}
 	if kind, ok := snowKindOf(s.weather); ok {
-		return kind.fps
+		fps = math.Max(fps, kind.fps)
 	}
-	return 0
+	return fps
 }
 
 // trainHead is the head of the train in dots.

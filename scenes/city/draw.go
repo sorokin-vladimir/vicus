@@ -85,6 +85,7 @@ func (s *Scene) Draw(c *grid.Canvas, t scene.Time) {
 	s.drawFireworks(c, lk)
 	s.drawFlash(c, lk) // the sky and clouds light up; the city stays dark
 	s.drawBolt(c, lk)  // behind the city
+	s.drawBirds(c, lk) // below the clouds, above the skyline
 
 	rowLayers := [3]grid.Layer{
 		c.Layer("far", grid.Field, '░'),

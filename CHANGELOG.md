@@ -10,6 +10,13 @@ e.g. `## [0.2.0] - 2026-12-20 — The train window`.
 
 ## [Unreleased]
 
+### Added
+
+- Flocks of birds cross the day sky, flying in a V during the spring and
+  autumn migrations; from October to February a murmuration may gather at
+  dusk, a cloud of starlings that stretches, turns and ripples over the
+  city.
+
 ## [0.1.1] - 2026-12-08
 
 ### Added
