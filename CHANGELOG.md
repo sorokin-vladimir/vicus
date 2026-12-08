@@ -10,6 +10,8 @@ e.g. `## [0.2.0] - 2026-12-20 — The train window`.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-08
+
 ### Added
 
 - Flocks of birds cross the day sky, flying in a V during the spring and
