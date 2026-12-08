@@ -10,6 +10,17 @@ e.g. `## [0.2.0] - 2026-12-20 — The train window`.
 
 ## [Unreleased]
 
+### Added
+
+- By day the plane is a small silhouette instead of a dot, and in a clear
+  or cloudy sky it leaves a contrail that stays after it and fades over a
+  few minutes.
+
+### Fixed
+
+- `--dev`: `e` starts an event again outside a storm; it had kept picking
+  lightning, which only plays in one.
+
 ## [0.1.0] - 2026-12-07 — The night city
 
 ### Added
