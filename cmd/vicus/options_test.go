@@ -12,10 +12,10 @@ import (
 	"github.com/sorokin-vladimir/vicus/internal/clock"
 )
 
-// env builds a getenv over a map, with XDG_CONFIG_HOME pointing at dir so the
-// default config path is <dir>/vicus/vicus.toml.
+// env builds a getenv over a map, with XDG_CONFIG_HOME and APPDATA pointing
+// at dir so the default config path is <dir>/vicus/vicus.toml on every OS.
 func env(dir string, vars ...string) func(string) string {
-	m := map[string]string{"XDG_CONFIG_HOME": dir}
+	m := map[string]string{"XDG_CONFIG_HOME": dir, "APPDATA": dir}
 	for i := 0; i+1 < len(vars); i += 2 {
 		m[vars[i]] = vars[i+1]
 	}
