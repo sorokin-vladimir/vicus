@@ -63,6 +63,7 @@ type Canvas struct {
 	glyFg  []RGB   // w x h
 	dotOf  []uint8 // w x h: the layer of the cell's last dot
 	glyOf  []uint8 // w x h: the layer of the cell's glyph
+	soft   []bool  // w x h: the cell's dots are soft particles (DotSoft)
 }
 
 // NoMono, as a dots or glyphs layer's shade, keeps the layer out of mono
@@ -89,6 +90,7 @@ func NewCanvas(w, h int) *Canvas {
 		glyFg:  make([]RGB, w*h),
 		dotOf:  make([]uint8, w*h),
 		glyOf:  make([]uint8, w*h),
+		soft:   make([]bool, w*h),
 	}
 }
 
@@ -129,6 +131,7 @@ func (c *Canvas) DotSoft(l Layer, dx, dy int, col RGB) {
 		return
 	}
 	c.Dot(l, dx, dy, col)
+	c.soft[i] = true
 }
 
 // Pixel is the colour painted at the half-block pixel x, py so far; black
@@ -180,6 +183,7 @@ func (c *Canvas) Dot(l Layer, dx, dy int, col RGB) {
 	c.dotFg[i] = col
 	c.dotOf[i] = l.id
 	c.glyph[i] = 0
+	c.soft[i] = false
 }
 
 // Width and Height are the canvas size in cells.
@@ -236,12 +240,17 @@ func (c *Canvas) Fill(l Layer, x, py int, col RGB) {
 	i := py*c.w + x
 	c.field[i] = col
 	c.owner[i] = l.id
-	// The pixel hides the dots in its half of the cell and the cell's glyph.
+	// The pixel hides the dots in its half of the cell and the cell's glyph;
+	// soft dots it hides in both halves, since a soft dot left in the other
+	// half would give the cell one averaged background across a shape's edge.
 	ci := (py/2)*c.w + x
 	c.glyph[ci] = 0
-	if py%2 == 0 {
+	switch {
+	case c.soft[ci]:
+		c.dots[ci] = 0
+	case py%2 == 0:
 		c.dots[ci] &^= 0x01 | 0x02 | 0x08 | 0x10
-	} else {
+	default:
 		c.dots[ci] &^= 0x04 | 0x20 | 0x40 | 0x80
 	}
 }

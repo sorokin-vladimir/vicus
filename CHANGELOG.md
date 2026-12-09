@@ -10,6 +10,16 @@ e.g. `## [0.2.0] - 2026-12-20 — The train window`.
 
 ## [Unreleased]
 
+### Fixed
+
+- In rain and snow, grey blocks no longer flicker on the roofline of the
+  near buildings.
+
+### Changed
+
+- Rain and snow cost less power: a frame takes about a third of the time it
+  did, and fewer bytes go to the terminal.
+
 ## [0.1.3] - 2026-12-08
 
 ### Fixed

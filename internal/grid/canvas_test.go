@@ -174,6 +174,33 @@ func TestDotSoftKeepsOtherDots(t *testing.T) {
 	}
 }
 
+// A field painted later over half a cell takes the cell's soft dots with it,
+// both halves: one left in the other half would give the whole cell one
+// averaged background and break the shape. Hard dots keep the other half.
+func TestFillClearsSoftDots(t *testing.T) {
+	c := grid.NewCanvas(2, 1)
+	sky := c.Layer("sky", grid.Field, ' ')
+	rain := c.Layer("rain", grid.Dots, ' ')
+	bird := c.Layer("bird", grid.Dots, ' ')
+	roof := c.Layer("roof", grid.Field, '▓')
+	for x := range 2 {
+		c.Fill(sky, x, 0, blue)
+		c.Fill(sky, x, 1, blue)
+	}
+	c.DotSoft(rain, 0, 0, white) // top half of cell 0
+	c.Dot(bird, 2, 0, white)     // top half of cell 1
+	c.Fill(roof, 0, 1, red)      // the roof covers both bottom halves
+	c.Fill(roof, 1, 1, red)
+
+	f := c.Compose(grid.Truecolor)
+	if got := cell(t, f, 0, 0); got.Ch != '▀' || got.Fg != blue || got.Bg != red {
+		t.Errorf("soft dot under a roof edge: %q %+v, want a clean half-block", got.Ch, got)
+	}
+	if got := cell(t, f, 1, 0).Ch; got != '⠁' {
+		t.Errorf("hard dot under a roof edge: %q, want the dot kept", got)
+	}
+}
+
 func TestDotSoftKeepsShapes(t *testing.T) {
 	c := grid.NewCanvas(3, 1)
 	wall := c.Layer("wall", grid.Field, '▓')
