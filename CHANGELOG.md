@@ -10,6 +10,8 @@ e.g. `## [0.2.0] - 2026-12-20 — The train window`.
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-09
+
 ### Changed
 
 - `--time fast` no longer rushes the weather: it changes a few times a fast
