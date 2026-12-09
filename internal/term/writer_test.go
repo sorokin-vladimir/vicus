@@ -16,8 +16,8 @@ var (
 const (
 	syncOn  = "\x1b[?2026h"
 	syncOff = "\x1b[?2026l"
-	fgRed   = "\x1b[38;2;200;40;40m"
-	bgBlue  = "\x1b[48;2;30;60;200m"
+	// Both colours changing go out as one sequence.
+	redOnBlue = "\x1b[38;2;200;40;40;48;2;30;60;200m"
 )
 
 func frame(w, h int, cells ...grid.Cell) grid.Frame {
@@ -44,9 +44,28 @@ func TestOnlyChangedCells(t *testing.T) {
 	// Row 2: cells 1 and 2 changed, next to each other: one cursor move.
 	// Row 1: cell 0 changed alone.
 	got := write(t, w, &out, frame(3, 2, x, c, c, c, x, x))
-	want := syncOn + "\x1b[1;1H" + fgRed + bgBlue + "x" + "\x1b[2;2H" + "xx" + syncOff
+	want := syncOn + "\x1b[1;1H" + redOnBlue + "x" + "\x1b[2;2H" + "xx" + syncOff
 	if got != want {
 		t.Errorf("changed cells:\n got %q\nwant %q", got, want)
+	}
+}
+
+// Along a row the cursor skips unchanged cells with a short forward move
+// instead of a full address; a new row takes the full address. A colour that
+// stays is not sent again, one that changes alone goes out alone.
+func TestShortMovesAndColours(t *testing.T) {
+	var out bytes.Buffer
+	w := term.NewWriter(&out)
+	c := grid.Cell{Ch: '.', Fg: red, Bg: blue}
+	write(t, w, &out, frame(4, 2, c, c, c, c, c, c, c, c))
+
+	x := grid.Cell{Ch: 'x', Fg: red, Bg: blue}
+	y := grid.Cell{Ch: 'y', Fg: blue, Bg: blue}
+	got := write(t, w, &out, frame(4, 2, x, c, c, x, c, y, c, c))
+	want := syncOn + "\x1b[1;1H" + redOnBlue + "x" + "\x1b[2C" + "x" +
+		"\x1b[2;2H" + "\x1b[38;2;30;60;200m" + "y" + syncOff
+	if got != want {
+		t.Errorf("short moves:\n got %q\nwant %q", got, want)
 	}
 }
 
@@ -57,10 +76,10 @@ func TestFullRedraws(t *testing.T) {
 	write(t, w, &out, frame(1, 1, c))
 
 	w.Invalidate()
-	if got, want := write(t, w, &out, frame(1, 1, c)), syncOn+"\x1b[1;1H"+fgRed+bgBlue+"a"+syncOff; got != want {
+	if got, want := write(t, w, &out, frame(1, 1, c)), syncOn+"\x1b[1;1H"+redOnBlue+"a"+syncOff; got != want {
 		t.Errorf("after Invalidate:\n got %q\nwant %q", got, want)
 	}
-	if got, want := write(t, w, &out, frame(2, 1, c, c)), syncOn+"\x1b[1;1H"+fgRed+bgBlue+"aa"+syncOff; got != want {
+	if got, want := write(t, w, &out, frame(2, 1, c, c)), syncOn+"\x1b[1;1H"+redOnBlue+"aa"+syncOff; got != want {
 		t.Errorf("after a resize:\n got %q\nwant %q", got, want)
 	}
 
@@ -111,16 +130,30 @@ func (s *screen) apply(t *testing.T, b []byte) {
 			}
 			n = append(n, v)
 		}
-		switch {
-		case final == 'H':
+		switch final {
+		case 'H':
 			s.y, s.x = n[0]-1, n[1]-1
-		case final == 'm' && n[0] == 0:
-			s.fg, s.bg = grid.RGB{}, grid.RGB{}
-		case final == 'm' && n[0] == 38:
-			s.fg = grid.RGB{R: uint8(n[2]), G: uint8(n[3]), B: uint8(n[4])}
-		case final == 'm' && n[0] == 48:
-			s.bg = grid.RGB{R: uint8(n[2]), G: uint8(n[3]), B: uint8(n[4])}
-		case final == 'h' || final == 'l': // synchronized output
+		case 'C':
+			s.x += max(n[0], 1)
+		case 'm':
+			// One SGR may set several attributes: 0, or 38;2;r;g;b and
+			// 48;2;r;g;b in turn.
+			for k := 0; k < len(n); {
+				switch n[k] {
+				case 0:
+					s.fg, s.bg = grid.RGB{}, grid.RGB{}
+					k++
+				case 38:
+					s.fg = grid.RGB{R: uint8(n[k+2]), G: uint8(n[k+3]), B: uint8(n[k+4])}
+					k += 5
+				case 48:
+					s.bg = grid.RGB{R: uint8(n[k+2]), G: uint8(n[k+3]), B: uint8(n[k+4])}
+					k += 5
+				default:
+					t.Fatalf("unexpected SGR %q", string(rs[i:j+1]))
+				}
+			}
+		case 'h', 'l': // synchronized output
 		default:
 			t.Fatalf("unexpected sequence %q", string(rs[i:j+1]))
 		}
@@ -171,7 +204,7 @@ func TestFirstFrameThenNothing(t *testing.T) {
 	w := term.NewWriter(&out)
 	f := frame(2, 1, grid.Cell{Ch: 'a', Fg: red, Bg: blue}, grid.Cell{Ch: 'b', Fg: red, Bg: blue})
 
-	want := syncOn + "\x1b[1;1H" + fgRed + bgBlue + "ab" + syncOff
+	want := syncOn + "\x1b[1;1H" + redOnBlue + "ab" + syncOff
 	if got := write(t, w, &out, f); got != want {
 		t.Errorf("first frame:\n got %q\nwant %q", got, want)
 	}

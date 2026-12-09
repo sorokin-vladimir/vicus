@@ -59,7 +59,12 @@ func (w *Writer) Write(f grid.Frame) error {
 			if w.valid && w.front[i] == c {
 				continue
 			}
-			if x != cx || y != cy {
+			switch {
+			case y == cy && x > cx: // along the row: skip ahead, shorter than an address
+				b = append(b, "\x1b["...)
+				b = strconv.AppendInt(b, int64(x-cx), 10)
+				b = append(b, 'C')
+			case x != cx || y != cy:
 				b = append(b, "\x1b["...)
 				b = strconv.AppendInt(b, int64(y+1), 10)
 				b = append(b, ';')
@@ -67,13 +72,24 @@ func (w *Writer) Write(f grid.Frame) error {
 				b = append(b, 'H')
 			}
 			if !f.Mono {
-				if c.Ch != ' ' && (!haveFg || c.Fg != fg) {
-					b = sgr(b, 38, c.Fg)
-					fg, haveFg = c.Fg, true
-				}
-				if !haveBg || c.Bg != bg {
-					b = sgr(b, 48, c.Bg)
-					bg, haveBg = c.Bg, true
+				// Both colours in one sequence when both change: most cells
+				// of falling rain or snow change both.
+				needFg := c.Ch != ' ' && (!haveFg || c.Fg != fg)
+				needBg := !haveBg || c.Bg != bg
+				if needFg || needBg {
+					b = append(b, "\x1b["...)
+					if needFg {
+						b = rgb(b, 38, c.Fg)
+						fg, haveFg = c.Fg, true
+					}
+					if needFg && needBg {
+						b = append(b, ';')
+					}
+					if needBg {
+						b = rgb(b, 48, c.Bg)
+						bg, haveBg = c.Bg, true
+					}
+					b = append(b, 'm')
 				}
 			}
 			b = append(b, string(c.Ch)...)
@@ -95,14 +111,14 @@ func (w *Writer) Write(f grid.Frame) error {
 	return err
 }
 
-func sgr(b []byte, code int, c grid.RGB) []byte {
-	b = append(b, "\x1b["...)
+// rgb appends the SGR parameters code;2;r;g;b, code 38 for the foreground
+// and 48 for the background.
+func rgb(b []byte, code int, c grid.RGB) []byte {
 	b = strconv.AppendInt(b, int64(code), 10)
 	b = append(b, ";2;"...)
 	b = strconv.AppendInt(b, int64(c.R), 10)
 	b = append(b, ';')
 	b = strconv.AppendInt(b, int64(c.G), 10)
 	b = append(b, ';')
-	b = strconv.AppendInt(b, int64(c.B), 10)
-	return append(b, 'm')
+	return strconv.AppendInt(b, int64(c.B), 10)
 }
