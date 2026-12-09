@@ -2,8 +2,12 @@
 # Measures how much CPU + GPU power vicus adds, terminal emulator included
 # (macOS, powermetrics, needs sudo).
 #
-#   scripts/power.sh [--minutes N] [--settle S] [-- vicus flags]
+#   scripts/power.sh [--minutes N] [--settle S] [--bin PATH] [-- vicus flags]
 #   mise run power -- --minutes 3 -- --weather rain --time 23:00
+#   mise run power -- --bin "$(command -v vicus)" -- --time 23:00
+#
+# Without --bin it builds bin/vicus from the working tree; with it, it runs
+# that binary as is, such as the one a release installed.
 #
 # Runs in the terminal it is started from: N minutes idle (baseline), then
 # vicus takes over this window for S + N seconds and is stopped. Keep the
@@ -14,12 +18,14 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 minutes=5
 settle=20
+bin=
 args=()
 
 while (($#)); do
   case $1 in
     --minutes) minutes=$2; shift 2 ;;
     --settle) settle=$2; shift 2 ;;
+    --bin) bin=$2; shift 2 ;;
     --) shift; args=("$@"); break ;;
     *) echo "power: unknown option $1" >&2; exit 1 ;;
   esac
@@ -41,7 +47,12 @@ average() {
     }' "$log"
 }
 
-go build -trimpath -o bin/vicus ./cmd/vicus
+if [ -z "$bin" ]; then
+  go build -trimpath -o bin/vicus ./cmd/vicus
+  bin=bin/vicus
+fi
+[ -x "$bin" ] || { echo "power: $bin is not an executable" >&2; exit 1; }
+version=$("$bin" --version 2>&1 | head -1)
 phase=$((minutes * 60))
 total=$((phase + settle + phase))
 stamp=$(date +%Y%m%d-%H%M%S)
@@ -63,7 +74,7 @@ trap cleanup EXIT INT TERM
 echo "power: baseline, keep the machine idle..."
 sleep "$phase"
 # A background job of a script gets /dev/null as stdin: hand it the terminal.
-bin/vicus ${args[@]+"${args[@]}"} </dev/tty &
+"$bin" ${args[@]+"${args[@]}"} </dev/tty &
 vicus=$!
 sleep "$((settle + phase))"
 kill "$vicus" 2>/dev/null || true # vicus restores the terminal on SIGTERM
@@ -76,7 +87,7 @@ read -r bn bcpu bgpu <<<"$(average "$log" 0 "$phase")"
 read -r ln lcpu lgpu <<<"$(average "$log" $((phase + settle)) 1000000000)"
 d=$(((lcpu + lgpu) - (bcpu + bgpu)))
 {
-  echo "date: $stamp, terminal: ${TERM_PROGRAM:-unknown}, flags: ${args[*]:-(defaults)}"
+  echo "date: $stamp, terminal: ${TERM_PROGRAM:-unknown}, binary: $bin ($version), flags: ${args[*]:-(defaults)}"
   echo "power source: $(pmset -g batt | head -1 | sed "s/.*'\(.*\)'.*/\1/")"
   printf '%-9s %8s %8s %8s\n' "" samples "CPU mW" "GPU mW"
   printf '%-9s %8d %8d %8d\n' baseline "$bn" "$bcpu" "$bgpu"

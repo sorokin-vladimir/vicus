@@ -2,7 +2,18 @@ package grid
 
 import "math"
 
-func srgbToLinear(c uint8) float64 {
+// srgbToLinear reads a table: it runs for every channel of every colour mix
+// in a frame, and there are only 256 inputs.
+func srgbToLinear(c uint8) float64 { return srgbLinear[c] }
+
+var srgbLinear = func() (t [256]float64) {
+	for c := range t {
+		t[c] = srgbToLinearExact(uint8(c))
+	}
+	return t
+}()
+
+func srgbToLinearExact(c uint8) float64 {
 	v := float64(c) / 255
 	if v <= 0.04045 {
 		return v / 12.92

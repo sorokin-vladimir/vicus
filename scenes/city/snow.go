@@ -83,9 +83,10 @@ const (
 
 var snowShadow = grid.RGB{R: 60, G: 64, B: 76}
 
-// flakeOn is the colour of a flake of colour col over the background bg.
-func flakeOn(bg, col grid.RGB) grid.RGB {
-	gap := col.Lightness() - bg.Lightness()
+// flakeOn is the colour of a flake of colour col, of lightness colL, over the
+// background bg; colL comes in worked out, being the same for every flake.
+func flakeOn(bg, col grid.RGB, colL float64) grid.RGB {
+	gap := colL - bg.Lightness()
 	if gap >= snowContrast {
 		return col
 	}
@@ -104,6 +105,7 @@ func (s *Scene) drawSnow(c *grid.Canvas, lk *look, f snowField) {
 	col := grid.MixLab(snowNight, snowDay, lk.light)
 	col = grid.MixLab(col, grid.MixLab(rainNight, rainDay, lk.light), kind.wet)
 	col = grid.MixLab(col, lk.fogColor, f.haze)
+	colL := col.Lightness()
 	drift := kind.drift * w.Wind
 	span := float64(s.h*4 + 1) // a flake falls through the whole height, then starts over
 	width := float64(s.w * 2)
@@ -118,7 +120,7 @@ func (s *Scene) drawSnow(c *grid.Canvas, lk *look, f snowField) {
 		if x < 0 {
 			x += width
 		}
-		fc := flakeOn(c.Behind(int(x), int(y)), col)
+		fc := flakeOn(c.Behind(int(x), int(y)), col, colL)
 		c.DotSoft(l, int(x), int(y), fc)
 		switch {
 		case math.Abs(drift) > 1: // driven sideways: a short streak behind the flake

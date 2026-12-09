@@ -200,8 +200,16 @@ func (nl nightLight) moonLit(col grid.RGB, px, py int, share float64) grid.RGB {
 		return col
 	}
 	dx, dy := (float64(px)+0.5-nl.mx)/moonReach, (float64(py)+0.5-nl.my)/moonReach
-	return grid.MixLab(col, moonColor, share*nl.moon/(1+4*(dx*dx+dy*dy)))
+	a := share * nl.moon / (1 + 4*(dx*dx+dy*dy))
+	if a < moonLitMin {
+		return col // too faint to see, and MixLab is the dearest call in a frame
+	}
+	return grid.MixLab(col, moonColor, a)
 }
+
+// moonLitMin is the least moonlight worth mixing in: below it a colour moves
+// by a level or two at most.
+const moonLitMin = 0.015
 
 // valueNoise is smooth noise in [0, 1].
 func valueNoise(seed, key uint64, x, y float64) float64 {
