@@ -27,16 +27,45 @@ type Spec struct {
 type Clock struct {
 	spec       Spec
 	dayMinutes float64
-	// In Fast mode the days run from baseDays at baseTime.
-	baseDays float64
-	baseTime time.Time
-	paused   bool
-	frozen   float64 // the days shown while paused
+	// In Fast mode the days run from baseDays at baseTime, and the weather's
+	// spells from baseSpell.
+	baseDays  float64
+	baseSpell float64
+	baseTime  time.Time
+	paused    bool
+	frozen    float64 // the days shown while paused
+	frozenSp  float64 // and the spell days
 }
 
 // New returns a clock; dayMinutes is the length of a day in Fast mode.
 func New(spec Spec, dayMinutes float64, start time.Time) *Clock {
-	return &Clock{spec: spec, dayMinutes: dayMinutes, baseDays: daysOf(start), baseTime: start}
+	d := daysOf(start)
+	return &Clock{spec: spec, dayMinutes: dayMinutes, baseDays: d, baseSpell: d, baseTime: start}
+}
+
+// Pace is how many times faster than real time the clock runs: 1440 over
+// the day's minutes in Fast mode, 1 otherwise (ADR 0007).
+func (c *Clock) Pace() float64 {
+	if c.spec.Mode == Fast {
+		return minutesPerDay / c.dayMinutes
+	}
+	return 1
+}
+
+const minutesPerDay = 1440
+
+// SpellDays is the time the weather's spells run on, in days like Days: the
+// date itself, except in Fast mode, where it runs at the square root of the
+// pace, so the weather changes a few times a fast day instead of every
+// minute (ADR 0007).
+func (c *Clock) SpellDays(now time.Time) float64 {
+	if c.paused {
+		return c.frozenSp
+	}
+	if c.spec.Mode == Fast {
+		return c.baseSpell + now.Sub(c.baseTime).Minutes()*math.Sqrt(c.Pace())/minutesPerDay
+	}
+	return c.Days(now)
 }
 
 // Days is the scene's date and time at now: days since 1970-01-01 in local
@@ -72,12 +101,12 @@ func (c *Clock) Paused() bool { return c.paused }
 // from where it stopped; the real clock goes back to the real time.
 func (c *Clock) TogglePause(now time.Time) {
 	if !c.paused {
-		c.frozen = c.Days(now)
+		c.frozen, c.frozenSp = c.Days(now), c.SpellDays(now)
 		c.paused = true
 		return
 	}
 	c.paused = false
-	c.baseDays, c.baseTime = c.frozen, now
+	c.baseDays, c.baseSpell, c.baseTime = c.frozen, c.frozenSp, now
 }
 
 // daysOf is t as days since 1970-01-01 in t's own time zone.

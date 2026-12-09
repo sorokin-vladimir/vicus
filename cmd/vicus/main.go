@@ -82,7 +82,7 @@ func captureTo(o Options, build func() scene.Scene, stdout io.Writer) error {
 	for _, m := range capture.Moments {
 		path := filepath.Join(o.Capture, o.Scene+"-"+m.Name+".ans")
 		t := m.Time()
-		t.Weather = weatherSource(o).At(t.Days)
+		t.Weather = weatherSource(o).At(t.Days, t.Days)
 		if err := os.WriteFile(path, capture.Render(build(), captureW, captureH, seedOf(o.Seed), t, mode), 0o644); err != nil {
 			return err
 		}

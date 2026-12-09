@@ -5,14 +5,16 @@ import "math"
 // Source is where a scene's weather comes from.
 type Source interface {
 	// At is the weather at days: days since 1970-01-01, local time.
-	At(days float64) Weather
+	// spellDays is the time its spells run on: days itself, except with a
+	// fast clock, where it runs slower than the date (ADR 0007).
+	At(days, spellDays float64) Weather
 }
 
 // Fixed is a source that always gives the same weather, for --weather presets.
 type Fixed Weather
 
 // At returns the fixed weather.
-func (f Fixed) At(float64) Weather { return Weather(f) }
+func (f Fixed) At(_, _ float64) Weather { return Weather(f) }
 
 // Generated is weather grown from a seed: a pure function of the seed and
 // the date (ADR 0006). Time is cut into spells of 40 to 90 minutes; each
@@ -70,9 +72,10 @@ func (g Generated) boundary(k int64) float64 {
 	return float64(k)*spellMinutes + (2*unit(g.seed, uint64(k), 9)-1)*spellJitter
 }
 
-// At is the weather at days.
-func (g Generated) At(days float64) Weather {
-	m := days * minutesPerDay
+// At is the weather at days. The spells are read off spellDays, the season,
+// the daily course of temperature and the morning fog off days.
+func (g Generated) At(days, spellDays float64) Weather {
+	m := spellDays * minutesPerDay
 	k := int64(math.Floor(m / spellMinutes))
 	if m < g.boundary(k) {
 		k--

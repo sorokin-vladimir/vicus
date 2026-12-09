@@ -26,7 +26,7 @@ func class(w weather.Weather) string {
 // sample runs a source over n days from day, every step minutes.
 func sample(src weather.Source, day, n, step float64, f func(d float64, w weather.Weather)) {
 	for d := day; d < day+n; d += step / 1440 {
-		f(d, src.At(d))
+		f(d, src.At(d, d))
 	}
 }
 
@@ -108,15 +108,39 @@ func TestGeneratedSeasonsAndFog(t *testing.T) {
 	}
 }
 
+// The spells (cloud, precipitation, wind) follow the spell time; the daily
+// course of temperature and the morning fog follow the date (ADR 0007).
+func TestSpellsRunOnSpellTime(t *testing.T) {
+	src := weather.NewGenerated(42)
+	spell := year2026 + 0.3
+	morning, afternoon := year2026+7.0/24, year2026+15.0/24
+	am, pm := src.At(morning, spell), src.At(afternoon, spell)
+	if am.Cloud != pm.Cloud || am.Precip != pm.Precip || am.Wind != pm.Wind {
+		t.Errorf("same spell time, other hours: sky %+v and %+v, want the same sky", am, pm)
+	}
+	if pm.Temp <= am.Temp {
+		t.Errorf("15:00 at %.1f °C, 7:00 at %.1f °C: want the afternoon warmer", pm.Temp, am.Temp)
+	}
+	changes := false
+	for d := year2026; d < year2026+1; d += 1.0 / 24 {
+		if src.At(morning, d).Cloud != am.Cloud {
+			changes = true
+		}
+	}
+	if !changes {
+		t.Error("the same date over a day of spell time kept one sky")
+	}
+}
+
 func TestGeneratedIsAFunctionOfSeedAndDate(t *testing.T) {
 	a, b := weather.NewGenerated(42), weather.NewGenerated(42)
 	other := weather.NewGenerated(43)
 	differs := false
 	for d := year2026; d < year2026+10; d += 0.1 {
-		if a.At(d) != b.At(d) {
+		if a.At(d, d) != b.At(d, d) {
 			t.Fatalf("seed 42 gave two weathers at %.1f", d)
 		}
-		if a.At(d) != other.At(d) {
+		if a.At(d, d) != other.At(d, d) {
 			differs = true
 		}
 	}

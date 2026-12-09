@@ -10,6 +10,12 @@ e.g. `## [0.2.0] - 2026-12-20 — The train window`.
 
 ## [Unreleased]
 
+### Changed
+
+- `--time fast` no longer rushes the weather: it changes a few times a fast
+  day instead of every minute, and evening events such as fireworks and a
+  murmuration come about as often per evening as on the real clock.
+
 ## [0.1.4] - 2026-12-09
 
 ### Fixed

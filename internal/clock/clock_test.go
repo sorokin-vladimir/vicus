@@ -33,6 +33,45 @@ func TestFastDay(t *testing.T) {
 	}
 }
 
+// A fast clock runs the weather's spells at √A, A being how much faster than
+// real time it runs; the real and fixed clocks run them with the date.
+func TestSpellDays(t *testing.T) {
+	start := at(22, 0, 0)
+	fast := clock.New(clock.Spec{Mode: clock.Fast}, 24, start) // A = 60
+	if got := fast.Pace(); !near(got, 60) {
+		t.Errorf("fast pace: %v, want 60", got)
+	}
+	d0 := fast.SpellDays(start)
+	if !near(d0, fast.Days(start)) {
+		t.Errorf("fast spell days at the start: %v, want the date %v", d0, fast.Days(start))
+	}
+	// Ten real minutes: the date runs 600 minutes, the spells √60 x 10.
+	got := (fast.SpellDays(start.Add(10*time.Minute)) - d0) * 1440
+	if want := math.Sqrt(60) * 10; !near(got, want) {
+		t.Errorf("fast spell minutes after 10 real minutes: %v, want %v", got, want)
+	}
+
+	// Pausing holds the spells with the date; resuming goes on from there.
+	fast.TogglePause(start.Add(10 * time.Minute))
+	held := fast.SpellDays(start.Add(20 * time.Minute))
+	fast.TogglePause(start.Add(20 * time.Minute))
+	got = (fast.SpellDays(start.Add(21*time.Minute)) - held) * 1440
+	if want := math.Sqrt(60); !near(got, want) {
+		t.Errorf("fast spell minutes a real minute after resuming: %v, want %v", got, want)
+	}
+
+	for _, spec := range []clock.Spec{{Mode: clock.Real}, {Mode: clock.Fixed, Hour: 9}} {
+		c := clock.New(spec, 24, start)
+		now := start.Add(90 * time.Minute)
+		if got, want := c.SpellDays(now), c.Days(now); !near(got, want) {
+			t.Errorf("mode %v spell days: %v, want the date %v", spec.Mode, got, want)
+		}
+		if got := c.Pace(); got != 1 {
+			t.Errorf("mode %v pace: %v, want 1", spec.Mode, got)
+		}
+	}
+}
+
 func TestPause(t *testing.T) {
 	start := at(10, 0, 0)
 

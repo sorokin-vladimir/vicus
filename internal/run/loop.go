@@ -51,7 +51,7 @@ func Loop(t *term.Terminal, c Config) error {
 	l := &loop{cfg: c, writer: term.NewWriter(t.Out()), sched: NewSchedule(TickHz, c.FPS), start: time.Now()}
 	if ev, ok := c.Scene.(scene.Eventful); ok {
 		events, quiet := ev.Events()
-		l.events, l.rhythm = ev, rhythm.New(c.Seed, events, quiet)
+		l.events, l.rhythm = ev, rhythm.New(c.Seed, PacedEvents(events, c.Clock.Pace()), quiet)
 	} else {
 		l.rhythm = rhythm.New(c.Seed, nil, 0)
 	}
@@ -180,7 +180,7 @@ func (l *loop) wake(now time.Time, dirty bool) (time.Time, error) {
 	starts = append(starts, l.rhythm.Due(since, hour)...)
 	l.pending = nil
 	t := scene.Time{
-		Days: days, Hour: hour, Daylight: clock.Daylight(hour), Weather: l.weather().At(days),
+		Days: days, Hour: hour, Daylight: clock.Daylight(hour), Weather: l.weather().At(days, l.cfg.Clock.SpellDays(now)),
 		Tick: math.Floor(since*TickHz) / TickHz, Now: since,
 	}
 	// Events start and actors move before the plan, so new motion gets its
