@@ -10,6 +10,8 @@ e.g. `## [0.2.0] - 2026-12-20 — The train window`.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-09
+
 ### Fixed
 
 - In rain and snow, grey blocks no longer flicker on the roofline of the
